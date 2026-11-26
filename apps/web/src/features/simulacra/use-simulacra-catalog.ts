@@ -400,7 +400,7 @@ export function useSimulacraCatalog({
       ? selectedCharacter.name_ru || selectedCharacter.name || selectedCharacter.name_en
       : selectedCharacter.name_en || selectedCharacter.name
     : null;
-  useInfoDocumentTitle(strings.title, selectedCharacterName || null);
+  useInfoDocumentTitle('Simulacra', selectedCharacterName || null);
 
   // If selecting a character whose edition does not match active serverMode, sync serverMode
   useEffect(() => {

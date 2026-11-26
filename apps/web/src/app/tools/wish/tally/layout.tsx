@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { buildMetadata } from '@/lib/seo';
 
 export const metadata: Metadata = buildMetadata({
-  title: 'Wish Tally',
+  title: 'Wish tally',
   description:
     'Tower of Fantasy global wish tally and community statistics: 80/40 pity distribution chart, 50/50 win-rate analysis, and pull rates across all banners.',
   path: '/tools/wish/tally/',

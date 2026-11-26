@@ -8,7 +8,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const { locale } = await resolveServerLocale();
   const t = GUIDE_COPY[locale];
   return buildMetadata({
-    title: 'Damage type guide',
+    title: 'Multype guide',
     description: t.metaDesc,
     path: "/datamine/multype/guide/",
   });

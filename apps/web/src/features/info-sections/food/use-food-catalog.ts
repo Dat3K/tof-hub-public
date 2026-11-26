@@ -955,7 +955,7 @@ export function useFoodCatalog({
       ? selectedItem.name_ru || selectedItem.name || selectedItem.name_en
       : selectedItem.name_en || selectedItem.name
     : null;
-  useInfoDocumentTitle(strings.title, selectedItemName || null);
+  useInfoDocumentTitle('Food', selectedItemName || null);
 
   return {
     strings,

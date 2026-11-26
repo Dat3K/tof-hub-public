@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata(): Promise<Metadata> {
   const { locale } = await resolveServerLocale();
   return buildMetadata({
-    title: 'Damage types',
+    title: 'Multype',
     description: MULTYPE_COPY[locale].subtitle,
     path: '/datamine/multype/',
   });

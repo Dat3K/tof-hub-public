@@ -375,7 +375,7 @@ export function useMatricesCatalog({
       ? selectedMatrix.name_ru || selectedMatrix.name || selectedMatrix.name_en
       : selectedMatrix.name_en || selectedMatrix.name
     : null;
-  useInfoDocumentTitle(strings.title, selectedMatrixName || null);
+  useInfoDocumentTitle('Matrices', selectedMatrixName || null);
 
   return {
     strings,

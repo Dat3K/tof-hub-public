@@ -2,7 +2,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {buildCanonicalUrl, buildMetadata, getSiteOrigin} from './index';
 import {generatePageMetadata, getLinkPreview} from './server';
 import {loadServerGameData} from '@/lib/game-data-server';
-import type {PreviewManifest} from './routes';
+import {routeTitle, type PreviewManifest} from './routes';
 import {setEntitySelection} from '@/features/info-sections/common/entity-url';
 
 vi.mock('@/lib/game-data-server', () => ({loadServerGameData:vi.fn()}));
@@ -69,6 +69,15 @@ describe('public metadata', () => {
   });
   it('keeps the queue and profile directory out of search', () => {
     for (const path of ['/tools/queue/','/tools/build/profiles/']) expect(buildMetadata({path,title:'Page',description:'Page'}).robots).toMatchObject({index:false});
+  });
+  it('uses short header titles for canonical routes', () => {
+    expect(routeTitle('/info/arts/')).toBe('Arts');
+    expect(routeTitle('/datamine/bygone/')).toBe('Bygone');
+    expect(routeTitle('/datamine/seq/')).toBe('Sequential');
+    expect(routeTitle('/datamine/multype/')).toBe('Multype');
+    expect(routeTitle('/tools/ranking/')).toBe('Ranking');
+    expect(routeTitle('/tools/optimizer/')).toBe('Gear optimizer');
+    expect(routeTitle('/tools/comp/')).toBe('Comp showcase');
   });
 });
 

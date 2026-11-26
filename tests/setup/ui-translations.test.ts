@@ -11,6 +11,13 @@ describe('site UI phrase catalog', () => {
 
   it('translates browser-tab titles and short labels outside the dictionaries', () => {
     expect(translateUiText('Optimizer | ToF Hub', 'zh-CN')).toBe('优化器 | ToF Hub');
+    expect(translateUiText('About', 'ru')).toBe('О сайте');
+    expect(translateUiText('Arts', 'ru')).toBe('Арты');
+    expect(translateUiText('Bygone', 'ru')).toBe('Былой фантазм');
+    expect(translateUiText('Sequential', 'ru')).toBe('Последовательность');
+    expect(translateUiText('Comp showcase', 'ru')).toBe('Витрина сборок');
+    expect(translateUiText('Multype guide', 'ja')).toBe('Multype ガイド');
+    expect(translateUiText('About', 'zh-CN')).toBe('关于本站');
     expect(translateUiText('WIN', 'de')).toBe('GEWONNEN');
     expect(translateUiText('Return to Home', 'fr')).toBe('Retour à l’accueil');
   });

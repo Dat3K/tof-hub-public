@@ -11,7 +11,7 @@ import { MmoSequentialView } from '@/features/datamine/seq/mmo-sequential-view';
 export async function generateMetadata(): Promise<Metadata> {
   const { locale } = await resolveServerLocale();
   return buildMetadata({
-    title: 'Sequential Phantasm',
+    title: 'Sequential',
     description: SEQ_COPY[locale].subtitle,
     path: '/datamine/seq/',
   });

@@ -17,6 +17,7 @@ export const siteUiCorrections: Partial<Record<Locale, Readonly<Record<string, s
     "Added: New → Old": "Добавление: Новые → Старые",
     "Added: Old → New": "Добавление: Старые → Новые",
     'Tower of Fantasy Hub': 'Tower of Fantasy Hub',
+    'Live Capture': 'Live Capture',
     Titan: 'Титан',
   },
   de: {

@@ -289,7 +289,7 @@ export function useArtsCatalog({
     return sortedItems[lightboxIndex];
   }, [lightboxIndex, sortedItems]);
   useInfoDocumentTitle(
-    strings.title,
+    'Arts',
     activeLightboxArtwork ? cleanArtTitle(activeLightboxArtwork.title, isRu, locale) || activeLightboxArtwork.id : null
   );
 

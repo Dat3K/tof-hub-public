@@ -14,8 +14,8 @@ for (const locale of ["en", "ru"] as const) {
       );
       await expect(page).toHaveTitle(
         locale === "ru"
-          ? "Справочник типов урона | ToF Hub"
-          : "Damage type guide | ToF Hub",
+          ? "Гайд по Multype | ToF Hub"
+          : "Multype guide | ToF Hub",
       );
       const example = page.locator('[data-example-key="couant"]');
       await expect(async () => {

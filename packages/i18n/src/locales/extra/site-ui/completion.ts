@@ -119,7 +119,9 @@ export const siteUiCompletion: Partial<Record<Locale, Readonly<Record<string, st
     "Error dialog when launcher configuration becomes corrupted": "Fehlerdialog bei beschädigter Launcher-Konfiguration",
     "Select the highlighted left button to initiate stable download": "Wähle die markierte linke Schaltfläche, um den stabilen Download zu starten",
     "TOF Korea Client 1 launcher troubleshooting reference.": "Anleitung zur Fehlerbehebung für den Launcher des TOF-Korea-Clients 1.",
-    "China": "China"
+    "China": "China",
+    "About": "Über die Website",
+    "Multype guide": "Multype-Leitfaden"
   },
   "es": {
     "Tower of Fantasy · game data and tools": "Tower of Fantasy · datos y herramientas del juego",
@@ -207,7 +209,9 @@ export const siteUiCompletion: Partial<Record<Locale, Readonly<Record<string, st
     "Error dialog when launcher configuration becomes corrupted": "Diálogo de error cuando se daña la configuración del lanzador",
     "Select the highlighted left button to initiate stable download": "Selecciona el botón izquierdo resaltado para iniciar la descarga estable",
     "TOF Korea Client 1 launcher troubleshooting reference.": "Guía para resolver problemas del lanzador del cliente 1 de TOF Corea.",
-    "China": "China"
+    "China": "China",
+    "About": "Acerca del sitio",
+    "Multype guide": "Guía de Multype"
   },
   "fr": {
     "Tower of Fantasy · game data and tools": "Tower of Fantasy · données et outils du jeu",
@@ -324,7 +328,9 @@ export const siteUiCompletion: Partial<Record<Locale, Readonly<Record<string, st
     "Error dialog when launcher configuration becomes corrupted": "Fenêtre d’erreur lorsque la configuration du lanceur est corrompue",
     "Select the highlighted left button to initiate stable download": "Sélectionnez le bouton gauche mis en évidence pour lancer le téléchargement stable",
     "TOF Korea Client 1 launcher troubleshooting reference.": "Guide de dépannage du lanceur pour le client coréen 1 de TOF.",
-    "China": "Chine"
+    "China": "Chine",
+    "About": "À propos",
+    "Multype guide": "Guide Multype"
   },
   "id": {
     "Tower of Fantasy · game data and tools": "Tower of Fantasy · data dan alat game",
@@ -473,7 +479,9 @@ export const siteUiCompletion: Partial<Record<Locale, Readonly<Record<string, st
     "Error dialog when launcher configuration becomes corrupted": "Dialog kesalahan saat konfigurasi peluncur rusak",
     "Select the highlighted left button to initiate stable download": "Pilih tombol kiri yang disorot untuk memulai unduhan stabil",
     "TOF Korea Client 1 launcher troubleshooting reference.": "Panduan pemecahan masalah peluncur untuk klien TOF Korea 1.",
-    "China": "Tiongkok"
+    "China": "Tiongkok",
+    "About": "Tentang situs",
+    "Multype guide": "Panduan Multype"
   },
   "ja": {
     "Tower of Fantasy · game data and tools": "Tower of Fantasy · ゲームデータとツール",
@@ -549,7 +557,9 @@ export const siteUiCompletion: Partial<Record<Locale, Readonly<Record<string, st
     "Error dialog when launcher configuration becomes corrupted": "ランチャー設定が破損した際のエラーダイアログ",
     "Select the highlighted left button to initiate stable download": "強調表示された左ボタンを選択して、安定版のダウンロードを開始します",
     "TOF Korea Client 1 launcher troubleshooting reference.": "TOF韓国クライアント1のランチャー問題の解決手順。",
-    "China": "中国"
+    "China": "中国",
+    "About": "サイトについて",
+    "Multype guide": "Multype ガイド"
   },
   "ko": {
     "Tower of Fantasy · game data and tools": "Tower of Fantasy · 게임 데이터 및 도구",
@@ -620,7 +630,9 @@ export const siteUiCompletion: Partial<Record<Locale, Readonly<Record<string, st
     "Error dialog when launcher configuration becomes corrupted": "런처 설정이 손상되었을 때 표시되는 오류 창",
     "Select the highlighted left button to initiate stable download": "강조 표시된 왼쪽 버튼을 선택해 안정 버전 다운로드를 시작하세요",
     "TOF Korea Client 1 launcher troubleshooting reference.": "TOF 한국 클라이언트 1 런처 문제 해결 안내.",
-    "China": "중국"
+    "China": "중국",
+    "About": "사이트 소개",
+    "Multype guide": "Multype 가이드"
   },
   "pt": {
     "Tower of Fantasy · game data and tools": "Tower of Fantasy · dados e ferramentas do jogo",
@@ -719,7 +731,9 @@ export const siteUiCompletion: Partial<Record<Locale, Readonly<Record<string, st
     "Error dialog when launcher configuration becomes corrupted": "Janela de erro quando a configuração do inicializador é corrompida",
     "Select the highlighted left button to initiate stable download": "Selecione o botão esquerdo destacado para iniciar o download estável",
     "TOF Korea Client 1 launcher troubleshooting reference.": "Guia de solução de problemas do inicializador do cliente 1 da Coreia de TOF.",
-    "China": "China"
+    "China": "China",
+    "About": "Sobre o site",
+    "Multype guide": "Guia de Multype"
   },
   "th": {
     "Tower of Fantasy · game data and tools": "Tower of Fantasy · ข้อมูลเกมและเครื่องมือ",
@@ -823,7 +837,9 @@ export const siteUiCompletion: Partial<Record<Locale, Readonly<Record<string, st
     "Error dialog when launcher configuration becomes corrupted": "กล่องข้อผิดพลาดเมื่อการตั้งค่า Launcher เสียหาย",
     "Select the highlighted left button to initiate stable download": "เลือกปุ่มซ้ายที่ไฮไลต์เพื่อเริ่มดาวน์โหลดเวอร์ชันเสถียร",
     "TOF Korea Client 1 launcher troubleshooting reference.": "คู่มือแก้ปัญหา Launcher สำหรับไคลเอนต์เกาหลี 1 ของ TOF",
-    "China": "จีน"
+    "China": "จีน",
+    "About": "เกี่ยวกับเว็บไซต์",
+    "Multype guide": "คู่มือ Multype"
   },
   "zh-CN": {
     "Tower of Fantasy · game data and tools": "Tower of Fantasy · 游戏数据与工具",
@@ -886,7 +902,9 @@ export const siteUiCompletion: Partial<Record<Locale, Readonly<Record<string, st
     "Error dialog when launcher configuration becomes corrupted": "启动器配置损坏时显示的错误对话框",
     "Select the highlighted left button to initiate stable download": "选择高亮的左侧按钮以开始稳定版下载",
     "TOF Korea Client 1 launcher troubleshooting reference.": "TOF 韩国客户端 1 启动器故障排查指南。",
-    "China": "中国"
+    "China": "中国",
+    "About": "关于本站",
+    "Multype guide": "Multype 指南"
   },
   "ru": {
     "Tower of Fantasy · game data and tools": "Tower of Fantasy · игровые данные и инструменты",

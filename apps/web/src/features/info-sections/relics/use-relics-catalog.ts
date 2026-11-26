@@ -496,7 +496,7 @@ export function useRelicsCatalog({
       ? selectedRelic.name_ru || selectedRelic.name || selectedRelic.name_en
       : selectedRelic.name_en || selectedRelic.name
     : null;
-  useInfoDocumentTitle(strings.title, selectedRelicName || null);
+  useInfoDocumentTitle('Relics', selectedRelicName || null);
 
   return {
     strings,

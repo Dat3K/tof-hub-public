@@ -297,9 +297,9 @@ test.describe('/datamine Public Scope & Datasets', () => {
     const sections = [
       { route: '/datamine/oow/', titlePattern: /Origin of War/i },
       { route: '/datamine/fce/', titlePattern: /Bosses/i },
-      { route: '/datamine/bygone/', titlePattern: /Bygone Phantasm/i },
+      { route: '/datamine/bygone/', titlePattern: /Bygone/i },
       { route: '/datamine/seq/', titlePattern: /Sequential/i },
-      { route: '/datamine/multype/', titlePattern: /Damage types/i },
+      { route: '/datamine/multype/', titlePattern: /Multype/i },
       { route: '/datamine/items/', titlePattern: /Items/i },
       { route: '/datamine/handbook/', titlePattern: /handbook/i },
     ];
@@ -318,7 +318,7 @@ test.describe('/tools/comp Squad & Raid Composition Builder', () => {
   test('renders /tools/comp/ with 200 OK, title, and interactive squad builder interface', async ({ page }) => {
     const response = await page.goto('/tools/comp/');
     expect(response?.status()).toBe(200);
-    await expect(page).toHaveTitle(/Team planner/i);
+    await expect(page).toHaveTitle(/Comp showcase/i);
 
     const main = page.locator('#main-content, main').first();
     await expect(main).toBeAttached();
@@ -516,7 +516,7 @@ test.describe('SEO Metadata, Robots & Sitemap Parity', () => {
     { route: '/', expectedTitlePattern: /^Tower of Fantasy Hub$/, canonical: 'https://tof.smilekritik.beer/' },
     { route: '/info/', expectedTitlePattern: /Info/i, canonical: 'https://tof.smilekritik.beer/info/' },
     { route: '/datamine/', expectedTitlePattern: /Datamine/i, canonical: 'https://tof.smilekritik.beer/datamine/' },
-    { route: '/tools/comp/', expectedTitlePattern: /Team planner \| ToF Hub/, canonical: 'https://tof.smilekritik.beer/tools/comp/' },
+    { route: '/tools/comp/', expectedTitlePattern: /Comp showcase \| ToF Hub/, canonical: 'https://tof.smilekritik.beer/tools/comp/' },
     { route: '/about/', expectedTitlePattern: /^About \| ToF Hub$/, canonical: 'https://tof.smilekritik.beer/about/' },
     { route: '/changelog/', expectedTitlePattern: /^Changelog \| ToF Hub$/, canonical: 'https://tof.smilekritik.beer/changelog/' },
     { route: '/contribute/', expectedTitlePattern: /Contribute \| ToF Hub/, canonical: 'https://tof.smilekritik.beer/contribute/' },

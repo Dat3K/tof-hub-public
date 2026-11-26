@@ -701,7 +701,7 @@ export function usePetsCatalog({
         ? selectedPet.name_ru || selectedPet.name || selectedPet.name_en
         : selectedPet.name_en || selectedPet.name
       : null;
-  useInfoDocumentTitle(strings.title, selectedEntityName || null);
+  useInfoDocumentTitle('Pets', selectedEntityName || null);
 
   return {
     strings,

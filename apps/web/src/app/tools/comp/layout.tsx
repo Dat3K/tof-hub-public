@@ -8,7 +8,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const { locale } = await resolveServerLocale();
   const strings = getCompStrings(locale);
   return buildMetadata({
-    title: 'Team planner',
+    title: 'Comp showcase',
     description: strings.metaDescription,
     path: '/tools/comp/',
   });

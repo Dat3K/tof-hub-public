@@ -133,7 +133,7 @@ export function useCosmeticsCatalog({
       ? selectedItem.name_ru || selectedItem.name || selectedItem.name_en
       : selectedItem.name_en || selectedItem.name
     : null;
-  useInfoDocumentTitle(strings.title, selectedItemName || selectedItem?.sub_type || null);
+  useInfoDocumentTitle('Cosmetics', selectedItemName || selectedItem?.sub_type || null);
   const [lightbox, setLightbox] = useState<{ isOpen: boolean; src: string; webpSrc?: string; animation?: CosmeticAnimation; caption: string }>({
     isOpen: false,
     src: '',

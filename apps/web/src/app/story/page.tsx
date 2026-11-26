@@ -18,7 +18,7 @@ const articleLanguage = cache(async (): Promise<'en'|'ru'> => {
 export async function generateMetadata() {
   const language = await articleLanguage();
   const metadata = buildMetadata({
-    title:language === 'ru' ? 'История проекта' : 'Project story',
+    title: 'Project story',
     description:language === 'ru' ? 'Мой путь в Tower of Fantasy: от игрока первого дня до исследований, таблиц и ToF Hub.' : 'My journey in Tower of Fantasy: from a day-one player to research, spreadsheets and ToF Hub.',
     path:'/story/',
   });
