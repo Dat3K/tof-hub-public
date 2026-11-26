@@ -22,6 +22,7 @@ import { buildReleasePackage, loadBaseline } from './release-package';
  *   --full             full archive (default after the first run: delta vs output/last-sent-manifest.json)
  *   --steps a,b        run a subset of pipeline steps (stage, processors, normalize, generators, media, validate)
  *   --jobs N           parallel workers (default: all logical CPUs)
+ *   --extract-workers N  UnrealExporter processes (default: auto)
  *   --zip              pack `output/tof-update-<version>-<date>.zip` instead of the unpacked folder
  *   --no-archive       keep output/site/public only (no release folder or ZIP)
  */
@@ -98,6 +99,10 @@ export async function runOneClick(args: string[], packageRoot: string, dataRoot 
   if (args.includes('--jobs') && (jobs === undefined || !Number.isInteger(jobs) || jobs < 1)) {
     throw new Error('--jobs must be a positive integer.');
   }
+  const extractWorkers = args.includes('--extract-workers') ? Number(option(args, 'extract-workers')) : undefined;
+  if (extractWorkers !== undefined && (!Number.isInteger(extractWorkers) || extractWorkers < 1 || extractWorkers > 8)) {
+    throw new Error('--extract-workers must be an integer from 1 to 8.');
+  }
   let rawRoot = option(args, 'raw');
 
   if (!rawRoot) {
@@ -105,7 +110,7 @@ export async function runOneClick(args: string[], packageRoot: string, dataRoot 
     const discovery = findGameInstallation({ customGamePath: gamePath });
     console.log(`\n[1/4] Extracting from ${discovery.paksDir}`);
     console.log(`      Client: ${discovery.versionInfo.clientName} ${discovery.versionInfo.version}`);
-    const extracted = await runExtractionAdapter({ discovery, outputDir: path.join(work, 'raw'), mode: 'Full', aesKey: option(args, 'aes-key') });
+    const extracted = await runExtractionAdapter({ discovery, outputDir: path.join(work, 'raw'), mode: 'Full', aesKey: option(args, 'aes-key'), workers: extractWorkers });
     if (!extracted.success) {
       const missing = extracted.validationReport.results.filter((result) => !result.found).map((result) => result.label);
       throw new Error(`UnrealExporter did not produce a complete export (exit code 0 does not guarantee success). Check its console output above. Run ${launcher} directly in a Windows console without redirecting output. Missing required files: ${missing.join(', ')}. See ${path.join(extracted.outputDir, 'export-validation.txt')}.`);

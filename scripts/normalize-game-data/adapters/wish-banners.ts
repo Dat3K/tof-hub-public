@@ -164,13 +164,21 @@ function resolveLocalizedTitle(
 }
 
 /** Encodes pending title emblems; callers await it before writing the dataset that references them. */
-export async function materializeWishTitleArt(jobs: readonly WishTitleArtJob[]): Promise<void> {
+export async function materializeWishTitleArt(jobs: readonly WishTitleArtJob[], sharedMedia = false): Promise<void> {
   if (!jobs.length) return;
   const sharp = loadSharp();
   for (const job of jobs) {
     fs.mkdirSync(path.dirname(job.target), { recursive: true });
-    // q90 with lossless alpha is visually identical to the PNG at 2× zoom and ~57% smaller over all titles.
-    await sharp(job.source).webp({ quality: 90, alphaQuality: 100, effort: 4 }).toFile(job.target);
+    // Several locale processes can materialize the same RU fallback title.
+    // Rename a complete image so another process never opens a partial file.
+    const output = sharedMedia ? path.join(path.dirname(job.target), `.${process.pid}.${path.basename(job.target)}`) : job.target;
+    try {
+      // q90 with lossless alpha is visually identical to the PNG at 2× zoom and ~57% smaller over all titles.
+      await sharp(job.source).webp({ quality: 90, alphaQuality: 100, effort: 4 }).toFile(output);
+      if (sharedMedia) fs.renameSync(output, job.target);
+    } finally {
+      if (sharedMedia) fs.rmSync(output, { force: true });
+    }
   }
 }
 

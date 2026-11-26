@@ -1,18 +1,20 @@
-// Compose homepage art from the existing generated summary; no independent roster or media guesses.
+// Compose homepage art from the published catalogs.
 const fs = require('node:fs');
 const path = require('node:path');
 const {publicDir} = require('../lib/site-paths.cjs');
 const {gameAsset} = require('../../packages/game-assets/src/index.ts');
+const {lastFceBossByOrder} = require('../../packages/game-domain/src/encounters/fce-boss-order.ts');
 const read = (name) => JSON.parse(fs.readFileSync(path.join(publicDir, 'game-data', name), 'utf8'));
 // Docker builds deliberately exclude game datasets; the mounted runtime pipeline supplies art.
 const summary = fs.existsSync(path.join(publicDir, 'game-data/hub-summary.json')) ? read('hub-summary.json') : null;
 const simulacra = fs.existsSync(path.join(publicDir, 'game-data/en/simulacra.json')) ? read('en/simulacra.json') : null;
 const latest = simulacra?.gacha.find((item) => item.slug === summary?.info.simulacra.gacha[0]?.slug);
-const boss = summary?.datamine.oow.mmo.seasons.at(-1)?.boss;
+const cards = fs.existsSync(path.join(publicDir, 'game-data/fce-cards.json')) ? read('fce-cards.json') : null;
+const boss = lastFceBossByOrder(cards?.standard ?? []);
 const art = {
   info: latest?.card || latest?.detail_art || null,
   tools: summary?.tools.wish?.image ?? null,
-  datamine: boss?.image ?? null,
+  datamine: boss?.displayWebpUrl || boss?.art || boss?.preview || null,
 };
 for (const key of Object.keys(art)) {
   const image = art[key];

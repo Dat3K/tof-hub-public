@@ -14,7 +14,6 @@ import {
 import { copyLegacySiteAssets, copyReferencedSimulacraArtwork } from './materializer-adapter';
 import { publishCosmeticAnimations } from './cosmetic-animation';
 import { reconcileOowEnemyPngDownloads, validateOowEffectCatalogMedia } from './oow-media';
-import { withGameLocalizationSource } from '../../../scripts/game-processors/processors/game-source-reader';
 import { prepareLocalizationSources, publishLocaleProjection, writeLocalizationManifest, type LocalizationSource } from './localization';
 import { SUPPORTED_LOCALES } from '../../../packages/i18n/src/constants';
 import {readArtworkHistory} from '../../../scripts/normalize-game-data/artwork-history';
@@ -173,6 +172,7 @@ export const POST_LOCALE_GENERATORS: ReadonlyArray<SiteGenerator> = [
   { script: 'build-handbook.cjs', args: ['--supercomputer-from-build'], why: 'Handbook supercomputer nodes from the merged Build catalog' },
   { script: 'build-mmo-card.cjs', args: ['--refresh-threshold-references'], why: 'verified historical MMO thresholds over the merged catalog' },
   { script: 'build-hub-summary.cjs', why: 'section hub cards from the merged catalogs' },
+  { script: 'build-main-hub.cjs', why: 'main hub artwork from the published catalogs' },
 ];
 
 /** Inputs the raw export cannot provide; copied into game-data before the generators run. */
@@ -215,16 +215,6 @@ function cpuCount(): number {
   return typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
 }
 
-/** Serializes work that touches shared in-process state or shared output files. */
-function createMutex(): <T>(work: () => Promise<T> | T) => Promise<T> {
-  let tail: Promise<unknown> = Promise.resolve();
-  return (work) => {
-    const result = tail.then(work);
-    tail = result.then(() => undefined, () => undefined);
-    return result;
-  };
-}
-
 /** Hard-links (or copies when linking is impossible) a tree; existing targets are kept. mtimes stay equal to the source. */
 function linkTree(source: string, target: string): number {
   if (!fs.existsSync(source)) return 0;
@@ -252,8 +242,11 @@ function localeLaneCount(options: PipelineOptions, pending: number): number {
   // Lanes are mostly sequential generator chains, so running every locale at once keeps all logical CPUs busy;
   // free memory (LOCALE_LANE_MEMORY per lane) bounds it so lanes never push the machine into swap.
   const byMemory = Math.max(1, Math.floor(os.freemem() / LOCALE_LANE_MEMORY));
-  const requested = options.localeLanes ?? (Number(process.env.TOF_LOCALE_LANES) || Math.min(cpuCount(), byMemory));
-  return Math.max(1, Math.min(requested, pending));
+  const requested = options.localeLanes ?? (process.env.TOF_LOCALE_LANES === undefined ? undefined : Number(process.env.TOF_LOCALE_LANES));
+  if (requested !== undefined && (!Number.isInteger(requested) || requested < 1)) {
+    throw new Error('Locale lanes must be a positive integer.');
+  }
+  return Math.max(1, Math.min(requested ?? byMemory, options.jobs ?? cpuCount(), pending));
 }
 
 const localeMarker = (workDir: string, locale: string) => path.join(workDir, 'locales', locale, 'complete.json');
@@ -507,22 +500,17 @@ export async function runLocaleProjections(
     return true;
   });
   const lanes = localeLaneCount(options, pending.length);
-  const laneJobs = Math.max(2, Math.floor((options.jobs ?? cpuCount()) / lanes));
-  if (pending.length) log(`Locales to project: ${pending.map((source) => source.locale).join(', ')} (${lanes} at a time, ${laneJobs} workers each).`);
-  // normalize() reads the localization through process-wide hooks and publishLocaleProjection()
-  // merges into the shared base files, so only those two short phases are serialized.
-  const exclusive = createMutex();
+  const jobs = options.jobs ?? cpuCount();
+  if (pending.length) log(`Locales to project: ${pending.map((source) => source.locale).join(', ')} (${lanes} at a time, ${jobs} workers across lanes).`);
 
-  const projectLocale = async (source: LocalizationSource) => {
+  const projectLocale = async (source: LocalizationSource, laneIndex: number) => {
     const started = Date.now();
     log(`Locale ${source.locale}: ${source.keys} translated keys, ${source.fallbackKeys} English fallback keys`);
     const workDir = path.join(options.workDir, 'locales', source.locale);
     const stageDir = path.join(workDir, 'stage');
     const lanePublic = path.join(workDir, 'public');
-    const laneReports = path.join(workDir, 'reports');
     fs.rmSync(localeMarker(options.workDir, source.locale), { force: true });
     fs.mkdirSync(lanePublic, { recursive: true });
-    fs.mkdirSync(laneReports, { recursive: true });
     // Media is shared, JSON output is isolated. Never mirror the raw tree or modify it.
     for (const part of ['game-assets', 'datamine']) {
       const target = path.join(lanePublic, part);
@@ -531,6 +519,7 @@ export async function runLocaleProjections(
     }
     // Links left by an interrupted run must not make normalize write into the canonical en/ru trees.
     for (const locale of ['en', 'ru']) fs.rmSync(path.join(lanePublic, locale), { recursive: true, force: true });
+    const laneJobs = Math.floor(jobs / lanes) + Number(laneIndex < jobs % lanes);
     const lane: PipelineOptions = { ...options, workDir, jobs: laneJobs };
     const localeEnv = {
       ...env,
@@ -545,7 +534,11 @@ export async function runLocaleProjections(
       const seeded = linkTree(path.join(baseStageDir, 'info', 'simulacra', 'assets'), path.join(stageDir, 'info', 'simulacra', 'assets'));
       log(`Locale ${source.locale}: reused ${seeded} character media files from the base stage.`);
     });
-    await exclusive(() => withGameLocalizationSource(source.projectionFile, () => normalize(lane, stageDir, lanePublic, laneReports), source.locale));
+    await run(process.execPath, [
+      ...(options.locations.generatorNodeArgs ?? []),
+      path.join(__dirname, `normalize-locale${path.extname(__filename)}`),
+      options.rawDir, workDir, source.projectionFile, source.locale,
+    ], localeEnv, workDir);
     // Locale normalization projects the selected culture (e.g. German) into the
     // temporary en/ru fallback folders. Site generators still read canonical EN/RU
     // catalogs for authored cross-locale data such as the Build example.
@@ -557,10 +550,9 @@ export async function runLocaleProjections(
       fs.symlinkSync(path.resolve(sourceLocaleDir), targetLocaleDir, process.platform === 'win32' ? 'junction' : 'dir');
     }
     await runGenerators(lane, stageDir, lanePublic, localeEnv, SITE_GENERATORS.filter((step) => step.lanes !== false));
-    await exclusive(() => {
-      publishLocaleProjection(path.join(lanePublic, 'game-data'), path.join(publicDir, 'game-data'), source.locale);
-      copyTree(path.join(publicDir, 'game-data', source.locale), path.join(publicDir, source.locale));
-    });
+    // The synchronous merge is serialized by the parent event loop.
+    publishLocaleProjection(path.join(lanePublic, 'game-data'), path.join(publicDir, 'game-data'), source.locale);
+    copyTree(path.join(publicDir, 'game-data', source.locale), path.join(publicDir, source.locale));
     fs.writeFileSync(localeMarker(options.workDir, source.locale), JSON.stringify({ locale: source.locale, projectionSha256: source.projectionSha256, completedAt: new Date().toISOString() }, null, 2));
     log(`Locale ${source.locale}: done in ${((Date.now() - started) / 1000).toFixed(0)}s.`);
   };
@@ -568,10 +560,10 @@ export async function runLocaleProjections(
   // Drain every started locale before propagating a failure; completed locales keep their markers.
   let nextLocale = 0;
   let stopLaunching = false;
-  const results = await Promise.allSettled(Array.from({ length: lanes }, async () => {
+  const results = await Promise.allSettled(Array.from({ length: lanes }, async (_, laneIndex) => {
     while (!stopLaunching && nextLocale < pending.length) {
       try {
-        await projectLocale(pending[nextLocale++]);
+        await projectLocale(pending[nextLocale++], laneIndex);
       } catch (error) {
         stopLaunching = true;
         throw error;

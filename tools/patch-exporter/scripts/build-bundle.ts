@@ -22,7 +22,11 @@ export async function buildBundle(customOutDir?: string): Promise<BundleResult> 
 
   // Find all entrypoints to bundle
   const scriptsDir = path.resolve(__dirname);
-  const candidateFiles = ['process-existing.ts', path.resolve(__dirname, '../src/cosmetic-animation.ts')];
+  const candidateFiles = [
+    'process-existing.ts',
+    path.resolve(__dirname, '../src/cosmetic-animation.ts'),
+    path.resolve(__dirname, '../src/normalize-locale.ts'),
+  ];
 
   // Check if src/cli.ts exists (for future phases)
   const srcCliPath = path.resolve(__dirname, '../src/cli.ts');

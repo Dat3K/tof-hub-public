@@ -58,6 +58,12 @@ export interface NormalizerOptions {
   emitChangelogBaselines?: boolean;
 
   /**
+   * Project a culture into a temporary catalog. The base run owns shared
+   * OoW stat media and builds runtime data after merging the cultures.
+   */
+  localeProjection?: boolean;
+
+  /**
    * If true, runs validation and transforms in memory without writing to disk.
    */
   dryRun?: boolean;

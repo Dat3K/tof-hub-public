@@ -64,11 +64,12 @@ export function mergeLocaleProjection(base: Json, translated: Json, locale: Loca
   return mergeShared(base, translated, locale);
 }
 
-function jsonFiles(root: string): string[] {
+function jsonFiles(root: string, excludedDirs?: ReadonlySet<string>): string[] {
   if (!fs.existsSync(root)) return [];
   return fs.readdirSync(root, { withFileTypes: true }).flatMap(entry => {
     const full = path.join(root, entry.name);
-    return entry.isDirectory() ? jsonFiles(full) : entry.name.endsWith('.json') ? [full] : [];
+    if (entry.isDirectory()) return excludedDirs?.has(entry.name) ? [] : jsonFiles(full);
+    return entry.name.endsWith('.json') ? [full] : [];
   });
 }
 
@@ -80,18 +81,19 @@ export function publishLocaleProjection(sourceData: string, targetData: string, 
     if (!value || typeof value !== 'object') return value;
     return Object.fromEntries(Object.entries(value).map(([key, child]) => [sourceMetadata(key), sourceMetadata(child)]));
   };
-  for (const file of jsonFiles(path.join(sourceData, 'en'))) {
+  const english = path.join(sourceData, 'en');
+  for (const file of jsonFiles(english, new Set(['runtime']))) {
     const value = read(file);
     const localized = sourceMetadata(mergeLocaleProjection(value, value, locale));
     if (localized && typeof localized === 'object' && !Array.isArray(localized)) {
       if (Object.hasOwn(localized, '_locale')) localized._locale = locale;
       if (localized.locale === 'en') localized.locale = locale;
     }
-    write(path.join(targetData, locale, path.relative(path.join(sourceData, 'en'), file)), localized);
+    write(path.join(targetData, locale, path.relative(english, file)), localized);
   }
-  for (const file of jsonFiles(sourceData)) {
+  // Runtime is rebuilt from the merged catalogs. Skip scratch trees left by older versions.
+  for (const file of jsonFiles(sourceData, new Set([...SUPPORTED_LOCALES, 'changelog', 'runtime']))) {
     const relative = path.relative(sourceData, file);
-    if (SUPPORTED_LOCALES.some(code => relative.startsWith(code + path.sep)) || relative.startsWith('changelog' + path.sep)) continue;
     const target = path.join(targetData, relative);
     if (!fs.existsSync(target) || relative === 'release-manifest.json') continue;
     rewrite(target, mergeLocaleProjection(read(target), read(file), locale));

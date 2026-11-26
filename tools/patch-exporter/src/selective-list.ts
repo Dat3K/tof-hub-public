@@ -157,6 +157,68 @@ export function getExportPathsForMode(rules: SelectiveRule[], mode: ExportMode):
 }
 
 /**
+ * UnrealExporter tests every regex against every mounted path. Combine rules
+ * for the same format, sharing literal directory prefixes and exporting
+ * overlapping matches of that format only once.
+ */
+export function compactExportPaths(exportPaths: string[]): string[] {
+  // Accept the repository rule grammar: literal path characters, escaped dots,
+  // directory wildcards and groups of literal alternatives. Keep other .NET
+  // regexes intact (e.g. patterns with backreferences or inline options).
+  const simplePath = /^(?:[a-z0-9_/-]|\\\.|\.\*|\[\^\/\]\+|\((?:\?:)?[a-z0-9_-]+(?:\|[a-z0-9_-]+)*\)\??)+$/i;
+  const byFormat = new Map<string, string[]>();
+  for (const exportPath of exportPaths) {
+    const formatIndex = exportPath.lastIndexOf(':');
+    const pattern = exportPath.slice(0, formatIndex);
+    const format = exportPath.slice(formatIndex + 1);
+    if (!simplePath.test(pattern) || (format !== 'json' && format !== 'png')) {
+      return exportPaths;
+    }
+    let patterns = byFormat.get(format);
+    if (!patterns) byFormat.set(format, patterns = []);
+    patterns.push(pattern);
+  }
+
+  function combine(patterns: readonly string[]): string {
+    const branches = new Map<string, string[]>();
+    const alternatives = new Set<string>();
+    for (const pattern of patterns) {
+      const directory = /^[a-z0-9_-]+\//i.exec(pattern)?.[0];
+      if (!directory) {
+        alternatives.add(pattern);
+        continue;
+      }
+      let children = branches.get(directory);
+      if (!children) branches.set(directory, children = []);
+      children.push(pattern.slice(directory.length));
+    }
+    for (const [directory, children] of branches) alternatives.add(directory + combine(children));
+    const unique = [...alternatives];
+    return unique.length === 1 ? unique[0] : `(?:${unique.join('|')})`;
+  }
+
+  return [...byFormat].map(([format, patterns]) => `${combine(patterns)}:${format}`);
+}
+
+/**
+ * Partition by the first character of the basename. This stays disjoint
+ * even when two input extensions map to the same output filename.
+ */
+export function shardExportPaths(exportPaths: readonly string[], workers: number): string[][] {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz';
+  return Array.from({ length: workers }, (_, index) => {
+    const start = Math.floor(index * alphabet.length / workers);
+    const end = Math.floor((index + 1) * alphabet.length / workers);
+    const prefix = index === workers - 1 ? `[^/${alphabet.slice(0, start)}]` : `[${alphabet.slice(start, end)}]`;
+    return exportPaths.map(rule => {
+      const separator = rule.lastIndexOf(':');
+      // Check the selective rule first, so the basename filter is only tested on matching paths.
+      return `(?=${rule.slice(0, separator)}$)(?:.*/)?${prefix}[^/]*${rule.slice(separator)}`;
+    });
+  });
+}
+
+/**
  * Compiles exclude paths (e.g. for Small mode with image ignores).
  */
 export function getExcludePathsForMode(

@@ -127,6 +127,7 @@ export function validatePackagingStructure(
     'runtime/node.exe',
     'bin/UnrealExporter.exe',
     'scripts/cli.js',
+    'scripts/normalize-locale.js',
     'scripts/process-existing.js',
     'config/export-rules.json',
     'config/runtime.json',

@@ -13,6 +13,13 @@
   "rules": [
     {
       "category": "tables",
+      "pattern": "Hotta/Content/Resources/CoreBlueprints/DataTable_MMO/Skill/WeaponDes/.*\\.uasset:json",
+      "type": "json",
+      "required": false,
+      "why": "MMO weapon StringTables declare the namespace used by client translations."
+    },
+    {
+      "category": "tables",
       "pattern": "Hotta/Content/Resources/CoreBlueprints/DataTable/Skill/WeaponDes/.*\\.uasset:json",
       "type": "json",
       "required": false,

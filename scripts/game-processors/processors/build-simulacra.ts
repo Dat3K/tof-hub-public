@@ -3041,19 +3041,26 @@ function localizeCuratedPassives(passives: any[], en: any, ru: any, culture: boo
 /** Read original StringTables as source text, then replace by exact translated namespace/key. */
 export function loadSimulacraLocalization(archiveReader, rawDir) {
   const sourceStrings = {};
+  const stringTableNamespaces = new Map<string, string>();
   for (const relative of [
     'Hotta/Content/Resources/CoreBlueprints/DataTable/Skill/WeaponDes',
+    'Hotta/Content/Resources/CoreBlueprints/DataTable_MMO/Skill/WeaponDes',
     'Hotta/Content/Resources/Text',
   ]) {
     const directory = path.join(rawDir, relative);
     if (!fs.existsSync(directory)) continue;
     for (const file of fs.readdirSync(directory, {recursive: true})) {
       if (typeof file !== 'string' || !file.endsWith('.json')) continue;
-      const exported = archiveReader.findAndRead([`${relative}/${file.replace(/\\/g, '/')}`])?.data;
+      const sourcePath = `${relative}/${file.replace(/\\/g, '/')}`;
+      const exported = archiveReader.findAndRead([sourcePath])?.data;
       for (const item of Array.isArray(exported) ? exported : [exported]) {
         const table = item?.StringTable;
         if (table?.TableNamespace && table.KeysToEntries) {
           sourceStrings[table.TableNamespace] = {...sourceStrings[table.TableNamespace], ...table.KeysToEntries};
+          if (item.Name) {
+            const assetId = sourcePath.replace(/^Hotta\/Content\//, '/Game/').replace(/\.json$/, `.${item.Name}`);
+            stringTableNamespaces.set(assetId.toLowerCase(), table.TableNamespace);
+          }
         }
       }
     }
@@ -3064,7 +3071,7 @@ export function loadSimulacraLocalization(archiveReader, rawDir) {
   const source = overlayGameLocalization(sourceStrings, zhRes?.data || {}).table;
   const en = overlayGameLocalization(source, enRes?.data || {}).table;
   const ru = overlayGameLocalization(en, ruRes?.data || {}).table;
-  return {en, ru, enRes, ruRes};
+  return {en, ru, enRes, ruRes, stringTableNamespaces};
 }
 
 /** Only accept an unambiguous suffix on an explicit imitation identity. */
@@ -3110,9 +3117,9 @@ function buildSimulacraDataset() {
   }
 
   // 1. Load Localizations
-  const {en, ru, enRes, ruRes} = loadSimulacraLocalization(archiveReader, rawDir);
+  const {en, ru, enRes, ruRes, stringTableNamespaces} = loadSimulacraLocalization(archiveReader, rawDir);
 
-  const locResolver = createLocalizationResolver();
+  const locResolver = createLocalizationResolver(stringTableNamespaces);
   locResolver.loadLocale('en', en);
   locResolver.loadLocale('ru', ru);
 

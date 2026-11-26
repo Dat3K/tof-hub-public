@@ -127,6 +127,8 @@ pnpm --filter @tof-hub/tof-exporter run pipeline --raw <RAW_ROOT> --out <OUTPUT_
 | `--steps <list>` | Run selected steps only (see `PIPELINE_STEPS`) |
 | `--trace` | Record file reads for coverage reports |
 
+`TOF_EXTRACT_WORKERS` (1–8) overrides the parallel `UnrealExporter` process count and `TOF_LOCALE_LANES` overrides the memory-based locale lane count.
+
 A partial run assumes its prerequisites already exist. Rerunning only the media step cannot replace normalization after a source change. Raw input is read-only; keep output, work and trace directories outside the source tree.
 
 ### Client-side item mappings

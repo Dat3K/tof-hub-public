@@ -55,7 +55,7 @@ class LocalizationResolver {
   declare collisionLog: any;
   declare stats: any;
 
-  constructor() {
+  constructor(private readonly stringTableNamespaces: ReadonlyMap<string, string> = new Map()) {
     // locale -> Map(normalizedNamespaceLower -> { originalNamespace, entries: Map(exactKey -> value), lowerEntries: Map(lowerKey -> { exactKey, value }) })
     this.dictionaries = new Map<any, any>();
     // locale -> Map(lowerKey -> Set(originalNamespace))
@@ -237,7 +237,8 @@ class LocalizationResolver {
     }
 
     const codenameFallback = options.fallbackCodename || options.fallbackId || null;
-    const normNs = tableId ? normalizeTableId(tableId) : null;
+    const namespace = ftext?.TableId && this.stringTableNamespaces.get(String(ftext.TableId).toLowerCase());
+    const normNs = tableId ? normalizeTableId(namespace || tableId) : null;
     const normNsLower = normNs ? normNs.toLowerCase() : null;
 
     let resolvedText = null;
@@ -606,8 +607,8 @@ class LocalizationResolver {
   }
 }
 
-function createLocalizationResolver() {
-  return new LocalizationResolver();
+function createLocalizationResolver(stringTableNamespaces?: ReadonlyMap<string, string>) {
+  return new LocalizationResolver(stringTableNamespaces);
 }
 
 export {

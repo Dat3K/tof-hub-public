@@ -9,6 +9,8 @@ import {
   getExportPathsForMode,
   getExcludePathsForMode,
   generateUnrealExporterConfig,
+  compactExportPaths,
+  shardExportPaths,
   validateExportRequirements,
   type SelectiveRule,
 } from '../selective-list';
@@ -23,6 +25,34 @@ test('Selective List: loads authoritative rules from config', () => {
   assert.ok(config.rules.length >= 160, `Expected at least 160 selective rules, got ${config.rules.length}`);
   assert.ok(config.requirements.length >= 10, 'Expected at least 10 core requirements');
   assert.ok(config.imageRequirementGroups.length >= 3, 'Expected at least 3 image requirement groups');
+});
+
+test('compacted and sharded extraction preserve the selected formats without duplicate writes', () => {
+  const stock = getExportPathsForMode(loadExportRules().rules, 'Full');
+  const compact = compactExportPaths(stock);
+  assert.equal(compact.length, 2);
+  const paths = [
+    'hotta/Content/Localization/Game/ru/Game.locres',
+    'Hotta/Content/Resources/UI/mingpian/All/Chris/First.uasset',
+    'HOTTA/Content/Resources/UI/PetFight/skill/Å1.uasset',
+    'Hotta/Content/Resources/UI/liaotian/Horn/7.uasset',
+    'Hotta/Content/Resources/UI/liaotian/Horn/7.ubulk',
+    'Hotta/Content/Resources/CoreBlueprints/DataTable/Title/DT_Title_Balance.uasset',
+    'Hotta/Content/Resources/CoreBlueprints/DataTable/Title/DT_Title.uasset',
+    'Engine/Content/EngineLightProfiles/.uasset',
+    'Hotta/Content/NotSelected/A.uasset',
+  ];
+  const matches = (rules: string[], file: string) => rules.flatMap(rule => {
+    const [pattern, format] = rule.split(/:(?=[^:]+$)/);
+    return new RegExp(`^${pattern}$`, 'i').test(file) ? [format] : [];
+  }).sort();
+  for (const file of paths) {
+    const expected = [...new Set(matches(stock, file))];
+    assert.deepEqual(matches(compact, file), expected, file);
+    for (const workers of [2, 4, 8]) assert.deepEqual(matches(shardExportPaths(compact, workers).flat(), file), expected, file);
+  }
+  const custom = ['Hotta/Content/(.)\\1\\.uasset:json'];
+  assert.equal(compactExportPaths(custom), custom);
 });
 
 test('Selective List: keeps both OOW enemy image sources in Small exports', () => {

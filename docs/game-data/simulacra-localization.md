@@ -11,6 +11,7 @@ against the Korea Dev 1 client, branch `TestPC_KR2New`, version `6.5.0`.
 | Source | Fields and use |
 | --- | --- |
 | `Hotta/Content/Resources/CoreBlueprints/DataTable/Skill/WeaponDes/**/*.json` | `[].StringTable.TableNamespace` and `KeysToEntries`: original weapon text, included recursively by extraction rules |
+| `Hotta/Content/Resources/CoreBlueprints/DataTable_MMO/Skill/WeaponDes/**/*.json` | `[].StringTable.TableNamespace`, `KeysToEntries` and asset `Name`: MMO weapon StringTable namespaces for client translations |
 | `Hotta/Content/Resources/Text/**/*.json` | The same StringTable fields, including separate Overseas namespaces |
 | `Hotta/Content/Localization/Game/{zh-CN,en,ru}/Game.json` | Exact namespace/key translations; no numeric conversion |
 | `Hotta/Content/Resources/CoreBlueprints/DataTable/StaticWeaponDataTable.json` | `[0].Rows.Painter_Fire.WeaponSkillList`: active ability identities |

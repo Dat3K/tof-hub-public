@@ -105,6 +105,7 @@ FILES & FOLDERS:
   bin/cwebp.exe           Google WebP encoder for image conversion
   bin/LICENSE.txt         Apache 2.0 license for UnrealExporter
   scripts/cli.js          Compiled standalone JavaScript CLI dispatcher
+  scripts/normalize-locale.js  Compiled per-culture normalizer
   scripts/process-existing.js Standalone prepared-file processor
   config/export-rules.json 165 selective extraction rules and requirements
   config/runtime.json     Authoritative runtime checksums and manifests

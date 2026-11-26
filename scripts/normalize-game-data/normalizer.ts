@@ -70,7 +70,7 @@ export async function normalizeGameData(
 
   // Initialize PathGuard for safe output asserts
   const rawDir = options.rawSourceDir || tryGetRawGameSourceDir({ projectRoot }) || undefined;
-  if (rawDir && emitMaterialized && !dryRun) {
+  if (rawDir && emitMaterialized && !dryRun && !options.localeProjection) {
     await generateOowStatMedia(rawDir, path.dirname(publicOutputDir));
   }
   const pathGuard = rawDir
@@ -205,7 +205,7 @@ export async function normalizeGameData(
       .join('; ')}`);
   }
   // Title emblems are encoded to WebP before the dataset that references them is written.
-  if (!dryRun) await materializeWishTitleArt(wishBannersRes.titleArtJobs);
+  if (!dryRun) await materializeWishTitleArt(wishBannersRes.titleArtJobs, options.localeProjection);
   results.push(wishBannersRes);
   countsByDataset['wish-banners'] = wishBannersRes.counts.total || 0;
   totalEntities += countsByDataset['wish-banners'];
@@ -281,7 +281,7 @@ export async function normalizeGameData(
     safeWriteJson(path.join(changelogDir, 'simulacra-mmo.json'), mmoBaseline);
   }
 
-  if (emitMaterialized && !dryRun) buildRuntimeData(publicOutputDir);
+  if (emitMaterialized && !dryRun && !options.localeProjection) buildRuntimeData(publicOutputDir);
 
   return {
     timestamp: new Date().toISOString(),

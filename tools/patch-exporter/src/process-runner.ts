@@ -54,14 +54,13 @@ export class DefaultProcessRunner implements ProcessRunner {
       }
 
       let timeoutHandle: NodeJS.Timeout | undefined;
+      let timeoutError: Error | undefined;
       if (timeoutMs && timeoutMs > 0) {
         timeoutHandle = setTimeout(() => {
-          child.kill('SIGTERM');
-          reject(
-            new Error(
-              `Process execution timed out after ${timeoutMs}ms: ${executable} ${args.join(' ')}`
-            )
+          timeoutError = new Error(
+            `Process execution timed out after ${timeoutMs}ms: ${executable} ${args.join(' ')}`
           );
+          child.kill('SIGKILL');
         }, timeoutMs);
       }
 
@@ -72,6 +71,10 @@ export class DefaultProcessRunner implements ProcessRunner {
 
       child.on('close', (code) => {
         if (timeoutHandle) clearTimeout(timeoutHandle);
+        if (timeoutError) {
+          reject(timeoutError);
+          return;
+        }
         resolve({
           // A signal termination has no exit code; it is never a success.
           exitCode: code ?? 1,

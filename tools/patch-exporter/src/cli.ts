@@ -22,7 +22,7 @@ Tower of Fantasy Game Data Exporter CLI
 WORKFLOWS:
   0. One-click site update: game folder -> selective extraction -> processing -> release folder
      ToFExporter.exe [--game-path <dir>] [--raw <existing export>] [--baseline <manifest|public dir>]
-                             [--jobs N] [--steps stage,processors,normalize,media,generators,locales,validate] [--zip] [--no-archive]
+                             [--jobs N] [--extract-workers N] [--steps stage,processors,normalize,media,generators,locales,validate] [--zip] [--no-archive]
      Writes output/tof-update-<version>-<date>/ unpacked; --zip packs the same content as a ZIP instead.
 
   1. Prepared Files Workflow (Offline / Testing / Migration):

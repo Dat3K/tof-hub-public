@@ -115,6 +115,35 @@ test('Extraction Adapter: rejects an exporter Error even with exit code zero', a
   }
 });
 
+test('an empty shard cannot validate against old output after an empty fallback', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'extract-empty-shard-'));
+  try {
+    const gamePath = path.join(root, 'game');
+    const paksDir = path.join(gamePath, 'Paks');
+    const outputDir = path.join(root, 'raw');
+    fs.mkdirSync(paksDir, { recursive: true });
+    fs.mkdirSync(outputDir);
+    fs.writeFileSync(path.join(outputDir, 'export-version.json'), 'previous');
+    const runner = new MockProcessRunner();
+    await assert.rejects(runExtractionAdapter({
+      discovery: {
+        gamePath, paksDir, configDir: null, mappingFiles: [], sourceType: 'explicit_argument',
+        versionInfo: {
+          version: '6.5.0', appVersion: '', section: '', branch: 'TestPC_KR2New',
+          clientName: 'Korea Dev 1', clientNameRu: '', hash: '',
+          sourceFile: '', lastUpdate: '', lastUpdateIso: '',
+        },
+      },
+      outputDir, mode: 'Full', workers: 2, processRunner: runner,
+    }), /UnrealExporter produced no files/);
+    assert.equal(runner.invocations.length, 3);
+    assert.equal(fs.readFileSync(path.join(outputDir, 'export-version.json'), 'utf8'), 'previous');
+    assert.deepEqual(fs.readdirSync(path.join(outputDir, '.config')), ['current-export-run.json']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('Extraction Adapter: throws clear error if UnrealExporter exits with error code', async () => {
   const tempGameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'extract-fail-game-'));
   const tempOutputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'extract-fail-out-'));
