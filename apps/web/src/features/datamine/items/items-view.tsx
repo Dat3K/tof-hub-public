@@ -452,6 +452,7 @@ export function ItemsView({ initialData, tradeRules, initialLocale, initialMode,
         <CatalogSearch
           value={search} onChange={setSearch} debounceMs={0}
           placeholder={copy.searchPlaceholder} clearAriaLabel={copy.clearSearch}
+          serverModeSizing="content" responsiveSlot
           serverModeSlot={
             <ModeSwitcher<ItemsMode>
               value={mode} onChange={changeMode} ariaLabel={copy.itemSourceAria}

@@ -79,9 +79,10 @@ export const ArtCardItem: React.FC<ArtCardItemProps> = ({
         ) : null}
 
         {/* Top-right: Category Badge */}
-        <span className={`${styles.catBadge} ${styles[`catBadge--${badgeInfo.variant}`] || ''}`}>
-          {artwork.isNew ? `${strings.tabNew} · ${badgeInfo.text}` : badgeInfo.text}
-        </span>
+        <div className={styles.previewLabels}>
+          <span className={`${styles.catBadge} ${styles[`catBadge--${badgeInfo.variant}`] || ''}`}>{badgeInfo.text}</span>
+          {artwork.isNew && <span className={`${styles.catBadge} ${styles.newBadge}`}>{strings.tabNew}</span>}
+        </div>
 
         {/* Bottom-right: File Size Badge */}
         {sizeText && <span className={styles.sizeBadge}>{sizeText}</span>}

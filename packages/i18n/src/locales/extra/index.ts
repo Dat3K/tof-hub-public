@@ -22,6 +22,7 @@ import { siteUiChineseTranslations } from './site-ui/zh';
 import { siteUiPortugueseThaiTranslations } from './site-ui/pt-th';
 import { dishEffectTranslations } from './features/dish-effects';
 import { artTitleTranslations } from './names/arts-titles';
+import { artEventTitles } from './names/art-event-titles';
 import { buildLabelTranslations } from './build/labels';
 import { buildPhraseTranslations } from './build/phrases';
 import { entityNames } from './names/entity-names';
@@ -42,5 +43,5 @@ const pages: Partial<Record<Locale, Readonly<Record<string, string>>>> = {
 };
 
 export const extraTranslations: Partial<Record<Locale, Readonly<Record<string, string>>>> = Object.fromEntries(
-  (Object.keys(pages) as Locale[]).map(locale => [locale, { ...cosmeticMediaTranslations[locale], ...siteUiRaidTranslations[locale], ...siteUiFooterPageTranslations[locale], ...pages[locale], ...commonTranslations[locale], ...dishEffectTranslations[locale], ...artTitleTranslations[locale], ...buildLabelTranslations[locale], ...buildPhraseTranslations[locale], ...buildHelpTranslations[locale], ...bossPlateTranslations[locale], ...entityNames[locale], ...officialNames[locale], ...siteUiChineseTranslations[locale], ...siteUiPortugueseThaiTranslations[locale], ...siteUiJapaneseKoreanTranslations[locale], ...siteUiAdditionalTranslations[locale], ...siteUiBuildTranslations[locale], ...siteUiHandbookTranslations[locale], ...siteUiTranslations[locale], ...siteUiFollowupTranslations[locale], ...siteUiRouteBoundaryTranslations[locale], ...siteUiRenderedCopyTranslations[locale], ...siteUiDynamicLabelTranslations[locale], ...titanCalculatorTranslations[locale], ...siteUiTradeStationTranslations[locale], ...publicImportTranslations[locale] }]),
+  (Object.keys(pages) as Locale[]).map(locale => [locale, { ...cosmeticMediaTranslations[locale], ...siteUiRaidTranslations[locale], ...siteUiFooterPageTranslations[locale], ...pages[locale], ...commonTranslations[locale], ...dishEffectTranslations[locale], ...artTitleTranslations[locale], ...artEventTitles[locale], ...buildLabelTranslations[locale], ...buildPhraseTranslations[locale], ...buildHelpTranslations[locale], ...bossPlateTranslations[locale], ...entityNames[locale], ...officialNames[locale], ...siteUiChineseTranslations[locale], ...siteUiPortugueseThaiTranslations[locale], ...siteUiJapaneseKoreanTranslations[locale], ...siteUiAdditionalTranslations[locale], ...siteUiBuildTranslations[locale], ...siteUiHandbookTranslations[locale], ...siteUiTranslations[locale], ...siteUiFollowupTranslations[locale], ...siteUiRouteBoundaryTranslations[locale], ...siteUiRenderedCopyTranslations[locale], ...siteUiDynamicLabelTranslations[locale], ...titanCalculatorTranslations[locale], ...siteUiTradeStationTranslations[locale], ...publicImportTranslations[locale] }]),
 );

@@ -38,6 +38,53 @@ test('Japanese remains active in the encyclopedia, tools and datamine hubs', asy
   }
 });
 
+test('editorial pages update their translated headings before the server refresh', async ({page, context, baseURL}) => {
+  for (const path of ['/about/', '/datamine/multype/guide/', '/changelog/']) {
+    await context.addCookies([{name:'tof_locale', value:'en', url:baseURL!}]);
+    await page.goto(path);
+    let releaseRefresh: () => void;
+    const refresh = new Promise<void>(resolve => { releaseRefresh = resolve; });
+    await page.route(url => url.pathname === path && url.searchParams.has('_rsc'), async route => {
+      await refresh;
+      await route.continue();
+    });
+    const trigger = page.locator('[data-info-lang-trigger]');
+    const menu = page.locator('#info-header-lang-menu');
+    const title = page.getByRole('heading', {level: 1});
+    const english = await title.innerText();
+    try {
+      await trigger.press('ArrowDown');
+      await menu.getByRole('menuitem', {name: 'Deutsch'}).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+      await expect(title).not.toHaveText(english);
+    } finally {
+      releaseRefresh!();
+      await page.unrouteAll({behavior: 'wait'});
+    }
+  }
+});
+
+test('German Datamine Items accommodates the translated mode labels and brand', async ({page, context, baseURL}) => {
+  await context.addCookies([{name:'tof_locale', value:'de', url:baseURL!}]);
+  await page.goto('/datamine/items/');
+  const gacha=page.getByRole('radio',{name:'Wunschsystem'});
+  const brand=page.locator('[data-section-switcher] button span').first();
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({width,height:820});
+    await expect(gacha).toBeVisible();
+    expect(await gacha.evaluate(button => {
+      const label=button.querySelector('[data-label]')!.getBoundingClientRect();
+      const bounds=button.getBoundingClientRect();
+      return label.left >= bounds.left && label.right <= bounds.right;
+    })).toBe(true);
+    expect(await brand.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await gacha.focus();
+  await gacha.press('ArrowRight');
+  await expect(page.getByRole('radio',{name:'MMO'})).toBeFocused();
+});
+
 test('the language menu fits mobile and supports keyboard selection', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto('/info/simulacra/?server=mmo&char=salidy');

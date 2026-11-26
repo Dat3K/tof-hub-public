@@ -25,6 +25,9 @@ ENV NEXT_PUBLIC_CAPTURE_APP_URL=$NEXT_PUBLIC_CAPTURE_APP_URL
 ENV TOF_HUB_API_ORIGIN=http://api:3001
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
+# Game media and datasets are mounted from the server's public/ directory at runtime.
+# Let generators emit asset URLs without requiring those runtime-only files in this image build.
+ENV TOF_PUBLIC_DIR=/app/apps/web/public
 # Build workspace dependencies first: their public entry points reference dist/,
 # which is deliberately excluded from the host build context.
 RUN pnpm --filter 'web...' build

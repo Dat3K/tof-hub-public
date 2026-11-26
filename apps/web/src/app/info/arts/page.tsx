@@ -25,8 +25,7 @@ export default async function ArtsPage({
   const initialData = await loadServerArts(locale, { throwOnNotFound: false });
 
   const catRaw = first(params.cat);
-  const category =
-    catRaw && ART_CATEGORY_OPTIONS.some((o) => o.id === catRaw) ? catRaw : null;
+  const category = ART_CATEGORY_OPTIONS.find(option => option.id === catRaw)?.id ?? null;
   const sortRaw = first(params.sort);
   const sortOptions = getArtsSortOptions(getArtsStrings(locale));
   const sort =
@@ -36,7 +35,7 @@ export default async function ArtsPage({
     <ArtsCatalogView
       initialData={initialData}
       initialLocale={locale}
-      initialCategory={category as any}
+      initialCategory={category}
       initialSearchQuery={first(params.search) || first(params.q) || ''}
       initialSort={sort}
     />

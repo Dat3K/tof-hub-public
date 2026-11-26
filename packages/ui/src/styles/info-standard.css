@@ -191,7 +191,9 @@
   grid-template-columns: repeat(var(--mode-option-count, 2), minmax(0, 1fr));
   isolation: isolate;
   overflow: hidden;
-  width: 8.25rem;
+  width: max-content;
+  min-width: 8.25rem;
+  max-width: 100%;
   gap: 0.125rem;
   padding: 0.1875rem;
   border: 1px solid rgba(148, 163, 184, 0.24);
@@ -232,9 +234,13 @@
   color: #8792a5;
   font-size: 0.72rem;
   font-weight: 650;
+  white-space: nowrap;
 }
 .info-ui .sim-mode-toggle .sim-mode-btn[aria-checked="true"] {
   color: #ffdeb6;
+  font-weight: 750;
+}
+.info-ui .sim-mode-toggle .sim-mode-btn [data-label]::after {
   font-weight: 750;
 }
 .info-ui .sim-mode-toggle .sim-mode-btn[data-server-filter="mmo"][aria-checked="true"] {

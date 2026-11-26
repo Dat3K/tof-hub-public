@@ -1434,6 +1434,7 @@ export const ko: Readonly<Record<string, string>> = {
  "Saved: oldest → newest": "저장일: 오래된 → 최신 순",
  "Builds: most → fewest": "빌드 수: 많은 순 → 적은 순",
  "Builds: fewest → most": "빌드 수: 적은 순 → 많은 순",
+ "Loading…": "불러오는 중…",
  "Loading profiles…": "프로필을 불러오는 중…",
  "Could not load profiles": "프로필을 불러오지 못했습니다",
  "Profiles are unavailable": "프로필을 사용할 수 없습니다",

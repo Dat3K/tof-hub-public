@@ -76,8 +76,9 @@
 
 .brandText {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
 }
 
 .brandButton:hover .langChevron,

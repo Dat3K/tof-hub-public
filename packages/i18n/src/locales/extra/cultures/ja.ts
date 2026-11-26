@@ -1434,6 +1434,7 @@ export const ja: Readonly<Record<string, string>> = {
  "Saved: oldest → newest": "保存日：古い順 → 新しい順",
  "Builds: most → fewest": "ビルド数：多い順 → 少ない順",
  "Builds: fewest → most": "ビルド数：少ない順 → 多い順",
+ "Loading…": "読み込み中…",
  "Loading profiles…": "プロフィールを読み込み中…",
  "Could not load profiles": "プロフィールを読み込めませんでした",
  "Profiles are unavailable": "プロフィールは利用できません",

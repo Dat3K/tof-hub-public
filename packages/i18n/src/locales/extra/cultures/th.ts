@@ -1434,6 +1434,7 @@ export const th: Readonly<Record<string, string>> = {
  "Saved: oldest → newest": "บันทึก: เก่า → ใหม่",
  "Builds: most → fewest": "บิลด์: มาก → น้อย",
  "Builds: fewest → most": "บิลด์: น้อย → มาก",
+ "Loading…": "กำลังโหลด…",
  "Loading profiles…": "กำลังโหลดโปรไฟล์…",
  "Could not load profiles": "โหลดโปรไฟล์ไม่ได้",
  "Profiles are unavailable": "โปรไฟล์ใช้ไม่ได้",

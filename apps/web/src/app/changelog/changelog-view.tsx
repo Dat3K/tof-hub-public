@@ -1,15 +1,12 @@
 "use client";
 
 import { localizedUi } from '@tof-hub/i18n';
-import { createLocaleCopies, type Locale } from '@tof-hub/i18n';
+import { createLocaleCopies, translateUiText } from '@tof-hub/i18n';
+import Link from 'next/link';
 import React, { useState, useMemo } from "react";
 import { useI18n } from "@/lib/i18n";
 import { CHANGELOG_DATA, type ChangelogChange } from "./changelog-data";
 import styles from "./changelog.module.css";
-
-export interface ChangelogViewProps {
-  initialLocale: Locale;
-}
 
 const UI_COPY = createLocaleCopies({
   en: {
@@ -41,10 +38,9 @@ const TAG_LABEL_KEYS: Record<ChangelogChange["tag"], "tagUi" | "tagFeature" | "t
   FIX: "tagFix",
 };
 
-export function ChangelogView({ initialLocale }: ChangelogViewProps) {
-  const { locale: activeLocale } = useI18n();
-  const lang = activeLocale === "ru" || activeLocale === "en" ? activeLocale : initialLocale;
-  const t = UI_COPY[lang] || UI_COPY.en;
+export function ChangelogView() {
+  const { locale: lang } = useI18n();
+  const t = UI_COPY[lang];
   const [selectedSection, setSelectedSection] = useState<string>("all");
 
   const allSections = useMemo(() => {
@@ -88,7 +84,7 @@ export function ChangelogView({ initialLocale }: ChangelogViewProps) {
               aria-pressed={selectedSection === sec}
               className="editorial-filter"
             >
-              {sec}
+              {translateUiText(sec, lang)}
             </button>
           ))}
         </div>
@@ -100,11 +96,11 @@ export function ChangelogView({ initialLocale }: ChangelogViewProps) {
         ) : (
           <ol className={styles.timeline}>
             {filteredReleases.map((release, index) => (
-              <li key={release.version} className={styles.release} data-latest={index === 0 || undefined} data-history={release.label ? true : undefined}>
+              <li key={release.version} className={styles.release} data-latest={index === 0 || undefined} data-history={release.history}>
                 <div className={styles.releaseMeta}>
                   <span className={styles.version}>{release.label ? localizedUi(release.label, lang) : `v${release.version}`}</span>
                   <time className={styles.date}>{release.date}</time>
-                  <span className={styles.client}>{lang === "ru" ? release.clientRu : release.client}</span>
+                  <span className={styles.client}>{localizedUi({en: release.client, ru: release.clientRu}, lang)}</span>
                 </div>
                 <article className={`editorial-panel ${styles.releaseBody}`}>
                   <p className={styles.summary}>{localizedUi(release.summary, lang) || release.summary.en}</p>
@@ -115,7 +111,9 @@ export function ChangelogView({ initialLocale }: ChangelogViewProps) {
                           <span className={styles.tag} data-tag={item.tag}>
                             {t[TAG_LABEL_KEYS[item.tag]]}
                           </span>
-                          <span className={styles.section}>{item.section}</span>
+                          {item.href
+                            ? <Link href={item.href} className={styles.section}>{translateUiText(item.section, lang)}</Link>
+                            : <span className={styles.section}>{translateUiText(item.section, lang)}</span>}
                         </div>
                         <p className={styles.changeText}>{localizedUi(item.text, lang) || item.text.en}</p>
                       </li>

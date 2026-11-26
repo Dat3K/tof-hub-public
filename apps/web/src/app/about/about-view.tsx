@@ -1,6 +1,5 @@
 "use client";
 
-import { type Locale } from '@tof-hub/i18n';
 import Link from "next/link";
 import { useEffect } from "react";
 import {
@@ -16,13 +15,8 @@ import { GITHUB_ISSUES_URL, GITHUB_REPO_URL } from "@/lib/project-links";
 import { ABOUT_COPY } from "./about-copy";
 import styles from "./about.module.css";
 
-export interface AboutViewProps {
-  initialLocale: Locale;
-}
-
-export function AboutView({ initialLocale }: AboutViewProps) {
-  const { locale } = useI18n();
-  const lang = locale === "ru" || locale === "en" ? locale : initialLocale;
+export function AboutView() {
+  const { locale: lang } = useI18n();
   const t = ABOUT_COPY[lang];
   const { status, isLoading } = useVersionStatus();
   useEffect(() => {

@@ -245,7 +245,8 @@ function hintText(element: HTMLElement) {
 /**
  * Plain-text hints for any element without wrapping it, styled like `Tooltip`. Mount once per page.
  * `data-hint="…"` always shows its text; `data-hint-overflow` shows the element's own text (or `data-hint`)
- * only while it is clipped. Pointer hover and keyboard focus open it; touch, press, Escape and scroll close it.
+ * only while it is clipped. A descendant with `data-hint-anchor` sets the position for the entire trigger.
+ * Pointer hover and keyboard focus open it; touch, press and Escape close it.
  */
 export function HintLayer({ viewportTopInset = 0, delayMs = 250 }: { viewportTopInset?: number; delayMs?: number }) {
   const [hint, setHint] = useState<{ target: HTMLElement; text: string } | null>(null);
@@ -312,7 +313,8 @@ export function HintLayer({ viewportTopInset = 0, delayMs = 250 }: { viewportTop
     const update = () => {
       const tooltip = tooltipRef.current?.getBoundingClientRect();
       if (!target.isConnected) { setHint(null); setPosition(null); return; }
-      if (tooltip) setPosition(placePortalTooltip(target, tooltip, { placement: 'top', align: 'center', viewportTopInset: insetRef.current }));
+      const anchor = target.querySelector<HTMLElement>('[data-hint-anchor]') ?? target;
+      if (tooltip) setPosition(placePortalTooltip(anchor, tooltip, { placement: 'top', align: 'center', viewportTopInset: insetRef.current }));
     };
     update();
     window.addEventListener('resize', update);

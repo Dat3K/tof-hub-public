@@ -1,6 +1,5 @@
 "use client";
 
-import { type Locale } from '@tof-hub/i18n';
 import { EditorialHeader } from "@tof-hub/ui";
 import Link from "next/link";
 import React, { useState, useEffect, useCallback } from "react";
@@ -9,17 +8,12 @@ import { EXPORTER_DOWNLOAD_URL, GITHUB_ISSUES_URL } from "@/lib/project-links";
 import { CONTRIBUTE_COPY } from "./contribute-copy";
 import styles from "./contribute.module.css";
 
-export interface ContributeViewProps {
-  initialLocale: Locale;
-}
-
 type TabType = "regular" | "multype" | "corrections";
 
 const FEEDBACK_HREF = "/feedback/";
 
-export function ContributeView({ initialLocale }: ContributeViewProps) {
-  const { locale: activeLocale } = useI18n();
-  const lang = activeLocale === "ru" || activeLocale === "en" ? activeLocale : initialLocale;
+export function ContributeView() {
+  const { locale: lang } = useI18n();
   const t = CONTRIBUTE_COPY[lang] || CONTRIBUTE_COPY.en;
 
   const [activeTab, setActiveTab] = useState<TabType>("regular");

@@ -14,7 +14,6 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-export default async function MultypeGuidePage() {
-  const { locale } = await resolveServerLocale();
-  return <MultypeGuideView initialLocale={locale} />;
+export default function MultypeGuidePage() {
+  return <MultypeGuideView />;
 }

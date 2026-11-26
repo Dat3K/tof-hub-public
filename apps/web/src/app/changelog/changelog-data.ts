@@ -1,5 +1,6 @@
 export interface ChangelogChange {
   section: string;
+  href?: string;
   tag: 'UI' | 'FEATURE' | 'DATA' | 'FIX';
   text: {
     en: string;
@@ -14,6 +15,7 @@ export interface ChangelogRelease {
     en: string;
     ru: string;
   };
+  history?: true;
   date: string;
   client: string;
   clientRu: string;
@@ -25,6 +27,26 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG_DATA: ChangelogRelease[] = [
+  {
+    version: 'titan-calculator',
+    label: { en: 'Titan Calculator', ru: 'Калькулятор Titan' },
+    date: '09.11.2026',
+    client: 'Tools',
+    clientRu: 'Инструменты',
+    summary: {
+      en: 'Titan Calculator is now available in Tools. Use a damage parse to compare Titan stat combinations for your build.',
+      ru: 'В разделе «Инструменты» вышел калькулятор Titan. Он сравнивает комбинации Titan-статов для вашего билда по замеру урона.',
+    },
+    changes: [{
+      section: 'Titan Calculator',
+      href: '/tools/titan/',
+      tag: 'FEATURE',
+      text: {
+        en: 'Import screenshots or enter damage values manually. The calculator accounts for your current Titan bonuses, ranks valid combinations by projected damage and lets you compare them with your own set.',
+        ru: 'Загрузите скриншоты или введите урон вручную. Калькулятор учитывает текущие бонусы Titan, ранжирует допустимые комбинации по прогнозируемому урону и позволяет сравнить их со своим набором.',
+      },
+    }],
+  },
   {
     version: "6.4.1",
     date: "29.10.2026",
@@ -281,6 +303,7 @@ export const CHANGELOG_DATA: ChangelogRelease[] = [
     // Project history before and alongside the game-version entries; shown last as the starting point.
     version: "hub",
     label: { en: "Legacy → Hub", ru: "Легаси → Хаб" },
+    history: true,
     date: "08–10.2026",
     client: "Project history",
     clientRu: "История проекта",

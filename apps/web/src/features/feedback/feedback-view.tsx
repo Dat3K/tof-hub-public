@@ -154,7 +154,6 @@ export function FeedbackView({ initialLocale, source, initialPage }: {
         </section>
       </fieldset>
       <div className={styles.submitArea}>
-        <p className={styles.contextNote}>{owner ? t.contextPlayer(owner.nickname ? `${owner.nickname} · UID ${owner.uid}` : `UID ${owner.uid}`) : t.contextAnonymous}</p>
         {error && <p ref={errorRef} tabIndex={-1} role="alert" className={styles.error}>{t[error]}</p>}
         <Button type="submit" size="lg" variant="primary" isLoading={sending} disabled={sending || !ready}>{sending ? t.sending : t.submit}</Button>
       </div>

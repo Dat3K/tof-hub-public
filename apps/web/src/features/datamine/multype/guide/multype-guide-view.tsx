@@ -1,5 +1,5 @@
 "use client";
-import { translateUiText, type Locale } from '@tof-hub/i18n';
+import { translateUiText } from '@tof-hub/i18n';
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
@@ -47,9 +47,9 @@ function GuideToc({ t, active }: { t: GuideCopy; active: string }) {
     </>
   );
 }
-export function MultypeGuideView({ initialLocale }: { initialLocale: Locale }) {
+export function MultypeGuideView() {
   const { locale } = useI18n();
-  const t = GUIDE_COPY[locale === "ru" || locale === "en" ? locale : initialLocale];
+  const t = GUIDE_COPY[locale];
   const [active, setActive] = useState<string>("overview");
   useEffect(() => {
     let frame = 0;

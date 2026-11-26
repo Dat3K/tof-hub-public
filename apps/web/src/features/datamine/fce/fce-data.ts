@@ -1,4 +1,5 @@
 // Generated authoritative baseline FCE datasets (37 Standard + 14 MMO)
+import { lastFceBossByOrder } from '@tof-hub/game-domain';
 import type { FceBossItem, FceMode } from './fce-types';
 import type { FceIndexDataset } from '@tof-hub/contracts';
 
@@ -3505,11 +3506,8 @@ export function getBaselineBosses(mode: FceMode): FceBossItem[] {
 
 
 /**
- * The page opens on the most recently added encounter: the last boss of the standard list (the highest `order`,
- * e.g. the Devourer at 100) and, for MMO, the last boss of the newest season.
+ * The page opens on the last boss of the standard list by order, or the last boss of the newest MMO season.
  */
-const lastByOrder = (list: FceBossItem[]) => list.reduce<FceBossItem | undefined>((best, boss) => (!best || (boss.order ?? 0) >= (best.order ?? 0) ? boss : best), undefined);
-
 export function getDefaultBossSlug(mode: FceMode, customBosses?: FceBossItem[]): string {
   const bosses = customBosses && customBosses.length > 0 ? customBosses : getBaselineBosses(mode);
   if (mode === 'mmo') {
@@ -3519,10 +3517,10 @@ export function getDefaultBossSlug(mode: FceMode, customBosses?: FceBossItem[]):
         maxSeason = b.season;
       }
     }
-    const latest = lastByOrder(bosses.filter((b) => (b.season || 1) === maxSeason));
+    const latest = lastFceBossByOrder(bosses.filter((b) => (b.season || 1) === maxSeason));
     return latest?.slug || bosses[0]?.slug || 'merbelle';
   }
-  return lastByOrder(bosses)?.slug || 'chaos-armor';
+  return lastFceBossByOrder(bosses)?.slug || 'chaos-armor';
 }
 
 // URL hashes omit the MMO season prefix: `merbelle` is shared as

@@ -43,7 +43,6 @@
 .fieldHint p { margin: 0; }
 .fieldHint > span { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .submitArea { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid rgba(255,255,255,.12); }
-.contextNote { margin: 0 0 1rem; color: var(--text-muted, #b3a9ba); font-size: 0.75rem; line-height: 1.6; }
 .error { color: #f2a7a7; font-size: 0.875rem; margin: 0 0 1rem; line-height: 1.6; }
 .success { padding: 2rem; border: 1px solid rgba(255,255,255,.14); border-radius: 0.625rem; background: var(--surface-panel, #1c1824); }
 .success p { margin: 0.875rem 0 1.5rem; color: var(--text-muted, #b3a9ba); line-height: 1.7; }

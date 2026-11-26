@@ -20,6 +20,17 @@ import { ArtCategoryIcon } from './art-category-icon';
 import { ArtLightboxModal } from './art-lightbox-modal';
 import styles from './arts.module.css';
 
+function rowsByPreviewShape(items: ReturnType<typeof useArtsCatalog>['visibleItems']) {
+  const groups: { start: number; characters: boolean; items: typeof items }[] = [];
+  items.forEach((art, index) => {
+    const characters = art.category === 'characters';
+    const group = groups.at(-1);
+    if (group?.characters === characters) group.items.push(art);
+    else groups.push({ start: index, characters, items: [art] });
+  });
+  return groups;
+}
+
 export const ArtsCatalogView: React.FC<ArtsCatalogViewProps> = ({
   initialData,
   initialLocale = 'en',
@@ -118,22 +129,23 @@ export const ArtsCatalogView: React.FC<ArtsCatalogViewProps> = ({
         </div>
       ) : (
         <>
-          <EntityGrid
-            columns={4}
-            className="my-6"
-          >
-            {catalog.visibleItems.map((art, idx) => (
-              <ArtCardItem
-                key={art.id || art.originalFileName || idx}
-                artwork={art}
-                strings={catalog.strings}
-                isRu={catalog.isRu}
-                locale={catalog.locale}
-                index={idx}
-                onClick={catalog.openLightbox}
-              />
+          <div className={styles.artGroups}>
+            {rowsByPreviewShape(catalog.visibleItems).map(group => (
+              <EntityGrid columns={4} key={group.items[0].id}>
+                {group.items.map((art, index) => (
+                  <ArtCardItem
+                    key={art.id}
+                    artwork={art}
+                    strings={catalog.strings}
+                    isRu={catalog.isRu}
+                    locale={catalog.locale}
+                    index={group.start + index}
+                    onClick={catalog.openLightbox}
+                  />
+                ))}
+              </EntityGrid>
             ))}
-          </EntityGrid>
+          </div>
 
           {catalog.hasMore && (
             <div

@@ -24,7 +24,6 @@ export type ArtCategoryTone =
 
 export const ART_CATEGORY_OPTIONS: ArtCategoryOption[] = [
   { id: 'all', copyKey: 'tabAll', tone: 'neutral' },
-  { id: 'new', copyKey: 'tabNew', tone: 'neutral' },
   { id: 'loading', copyKey: 'tabLoading', icon: 'loading', tone: 'loading' },
   { id: 'gashapon', copyKey: 'tabGashapon', icon: 'gashapon', tone: 'gashapon' },
   { id: 'characters', copyKey: 'tabCharacters', icon: 'characters', tone: 'characters' },
@@ -91,7 +90,6 @@ export function getArtCategoryBadge(
 
 export function filterMatchesCategory(art: ArtworkItem, category: ArtCategory): boolean {
   if (category === 'all') return true;
-  if (category === 'new') return art.isNew === true;
   if (category === 'wallpapers') return art.category === 'wallpapers';
   if (category === 'characters') return art.category === 'characters';
   if (category === 'character_bg') return art.category === 'character_bg' || art.subCategory === 'season_bg';

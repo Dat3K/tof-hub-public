@@ -1434,6 +1434,7 @@ export const id: Readonly<Record<string, string>> = {
  "Saved: oldest → newest": "Tersimpan: terlama → terbaru",
  "Builds: most → fewest": "Build: terbanyak → tersedikit",
  "Builds: fewest → most": "Build: tersedikit → terbanyak",
+ "Loading…": "Memuat…",
  "Loading profiles…": "Memuat profil…",
  "Could not load profiles": "Tidak dapat memuat profil",
  "Profiles are unavailable": "Profil tidak tersedia",

@@ -448,7 +448,7 @@ test('Arts categories persist in query URLs and preserve artwork deep links',asy
   await expect(page).toHaveURL(/cat=loading$/);
 });
 
-test('Arts shows tracked additions first and keeps the New filter after reload on mobile', async ({page, request, context, baseURL}) => {
+test('Arts keeps tracked additions first, separates preview shapes and shows New on mobile', async ({page, request, context, baseURL}) => {
   const response = await request.get('/game-data/en/runtime/arts.json');
   expect(response.ok()).toBeTruthy();
   const data = await response.json();
@@ -460,18 +460,28 @@ test('Arts shows tracked additions first and keeps the New filter after reload o
   await expect(cards.first()).toBeVisible();
   const first = await cards.evaluateAll((elements, count) => elements.slice(0, count).map(element => element.getAttribute('aria-label')), added.length);
   expect(first.sort()).toEqual(titles);
+  const mixedRows = await cards.evaluateAll((elements, count) => {
+    const rows = new Map<number, Set<number>>();
+    for (const element of elements.slice(0, count)) {
+      const preview = element.querySelector('img')?.parentElement;
+      if (!preview) continue;
+      const {top, width, height} = preview.getBoundingClientRect();
+      const shapes = rows.get(top) ?? new Set();
+      shapes.add(Math.round(width / height * 100));
+      rows.set(top, shapes);
+    }
+    return [...rows.values()].some(shapes => shapes.size > 1);
+  }, added.length);
+  expect(mixedRows).toBe(false);
   await page.screenshot({path: 'ignore/documentation-media/generated/arts-discovery-desktop.png', fullPage: true});
-  await page.locator('.arts-catalog-page button[data-val="new"]').click();
-  await expect(page).toHaveURL(/cat=new/);
-  await expect(cards).toHaveCount(added.length);
   await page.setViewportSize({width: 390, height: 844});
-  await page.reload();
-  await expect(page.locator('.arts-catalog-page button[data-val="new"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(cards).toHaveCount(added.length);
+  await page.goto('/info/arts/?cat=new');
+  await expect(page.locator('.arts-catalog-page button[data-val="new"]')).toHaveCount(0);
+  await expect(cards.nth(added.length)).toBeVisible();
+  await expect(cards.first().getByText('New', {exact: true})).toBeVisible();
   await context.addCookies([{name: 'tof_locale', value: 'ru', url: baseURL!}]);
   await page.reload();
-  await expect(page.locator('.arts-catalog-page button[data-val="new"]')).toContainText('Новые');
-  await expect(cards).toHaveCount(added.length);
+  await expect(cards.first().getByText('Новые', {exact: true})).toBeVisible();
   await page.screenshot({path: 'ignore/documentation-media/generated/arts-discovery-mobile-ru.png', fullPage: true});
 });
 

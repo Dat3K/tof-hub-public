@@ -699,6 +699,7 @@ export const ru: Readonly<Record<string, string>> = {
  "Nickname: Z → A": "Ник: Я → А",
  "Builds: most → fewest": "Билды: больше → меньше",
  "Builds: fewest → most": "Билды: меньше → больше",
+ "Loading…": "Загрузка…",
  "Loading profiles…": "Загружаем профили…",
  "Could not load profiles": "Не удалось загрузить профили",
  "Profiles are unavailable": "Профили недоступны",

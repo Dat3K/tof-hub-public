@@ -1,16 +1,12 @@
 "use client";
 
 import { localizedUi } from '@tof-hub/i18n';
-import { createLocaleCopies, type Locale } from '@tof-hub/i18n';
+import { createLocaleCopies } from '@tof-hub/i18n';
 import { EditorialHeader } from "@tof-hub/ui";
 import React from "react";
 import { useI18n } from "@/lib/i18n";
 import { PROJECTS_DATA } from "./projects-data";
 import styles from "./projects.module.css";
-
-export interface ProjectsViewProps {
-  initialLocale: Locale;
-}
 
 const UI_COPY = createLocaleCopies({
   en: {
@@ -33,9 +29,8 @@ const UI_COPY = createLocaleCopies({
   },
 });
 
-export function ProjectsView({ initialLocale }: ProjectsViewProps) {
-  const { locale: activeLocale } = useI18n();
-  const lang = activeLocale === "ru" || activeLocale === "en" ? activeLocale : initialLocale;
+export function ProjectsView() {
+  const { locale: lang } = useI18n();
   const t = localizedUi(UI_COPY, lang) || UI_COPY.en;
 
   return (

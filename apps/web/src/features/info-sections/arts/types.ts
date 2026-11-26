@@ -3,7 +3,6 @@ import type { ArtworksDataset } from '@tof-hub/contracts';
 
 export type ArtCategory =
   | 'all'
-  | 'new'
   | 'wallpapers'
   | 'loading'
   | 'character_bg'

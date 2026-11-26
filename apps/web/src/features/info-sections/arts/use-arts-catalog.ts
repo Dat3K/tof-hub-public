@@ -86,7 +86,6 @@ export function useArtsCatalog({
   const categoryCounts = useMemo<Record<string, number>>(() => {
     return {
       all: allItems.length,
-      new: allItems.filter((a) => a.isNew).length,
       wallpapers: allItems.filter((a) => a.category === 'wallpapers').length,
       characters: allItems.filter((a) => a.category === 'characters').length,
       character_bg: allItems.filter((a) => a.category === 'character_bg' || a.subCategory === 'season_bg').length,

@@ -1434,6 +1434,7 @@ export const de: Readonly<Record<string, string>> = {
  "Saved: oldest → newest": "Gespeichert: älteste → neueste",
  "Builds: most → fewest": "Builds: meiste → wenigste",
  "Builds: fewest → most": "Builds: wenigste → meiste",
+ "Loading…": "Wird geladen…",
  "Loading profiles…": "Profile werden geladen…",
  "Could not load profiles": "Profile konnten nicht geladen werden",
  "Profiles are unavailable": "Profile sind nicht verfügbar",

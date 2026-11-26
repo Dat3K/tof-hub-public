@@ -1434,6 +1434,7 @@ export const zh_CN: Readonly<Record<string, string>> = {
  "Saved: oldest → newest": "保存时间：由旧到新",
  "Builds: most → fewest": "配装数：由多到少",
  "Builds: fewest → most": "配装数：由少到多",
+ "Loading…": "正在加载…",
  "Loading profiles…": "正在加载档案…",
  "Could not load profiles": "无法加载档案",
  "Profiles are unavailable": "档案不可用",

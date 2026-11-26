@@ -47,4 +47,14 @@ describe('HintLayer', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
     vi.useRealTimers();
   });
+
+  it('positions a row hint at its icon and describes the row', () => {
+    render(<><HintLayer/><button type="button" data-hint="Source unavailable">China Live<span data-hint-anchor>⚠</span></button></>);
+    const row=screen.getByRole('button');
+    const anchor=screen.getByText('⚠');
+    const bounds=vi.spyOn(anchor,'getBoundingClientRect');
+    fireEvent.focusIn(row);
+    expect(bounds).toHaveBeenCalled();
+    expect(row.getAttribute('aria-describedby')).toBe(screen.getByRole('tooltip').id);
+  });
 });

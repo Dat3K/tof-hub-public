@@ -1,7 +1,5 @@
 "use client";
 
-import { localizedUi } from '@tof-hub/i18n';
-import { type Locale } from '@tof-hub/i18n';
 import { EditorialHeader, EditorialSectionHeading } from "@tof-hub/ui";
 import React from "react";
 import { useI18n } from "@/lib/i18n";
@@ -9,14 +7,9 @@ import { GITHUB_ISSUES_URL } from "@/lib/project-links";
 import { PRIVACY_COPY } from "./privacy-copy";
 import styles from "./privacy.module.css";
 
-export interface PrivacyViewProps {
-  initialLocale: Locale;
-}
-
-export function PrivacyView({ initialLocale }: PrivacyViewProps) {
-  const { locale: activeLocale } = useI18n();
-  const lang = activeLocale === "ru" || activeLocale === "en" ? activeLocale : initialLocale;
-  const t = localizedUi(PRIVACY_COPY, lang) || PRIVACY_COPY.en;
+export function PrivacyView() {
+  const { locale: lang } = useI18n();
+  const t = PRIVACY_COPY[lang];
   const inventory = [
     [t.invAnalyticsTitle, t.invAnalyticsDesc],
     [t.invCookiesTitle, t.invCookiesDesc],
