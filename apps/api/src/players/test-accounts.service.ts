@@ -1,10 +1,11 @@
 import {Inject,Injectable,Optional} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
-import {canonicalPlayerUid,type CaptureSession,type TestServerParticipation} from '@tof-hub/contracts';
+import {canonicalPlayerUid,type TestServerParticipation} from '@tof-hub/contracts';
 import {PRISMA} from '../database/database.module';
-import {testCaptureDistribution} from '../import/capture-import-policy';
+import {testCaptureDistribution,type CaptureObservationScan} from '../import/capture-import-policy';
+import {withJobUnit,type JobUnit} from '../database/job-unit';
 
-export interface TestAccountObservation {uid:string|null;roleId?:string|null;nickname?:string|null;scan?:CaptureSession;
+export interface TestAccountObservation {uid:string|null;roleId?:string|null;nickname?:string|null;scan?:CaptureObservationScan;
   firstSeenAt?:string|null;lastSeenAt?:string|null;capturedAt?:string|null}
 
 export function canonicalTestDistribution(value:string):string {
@@ -31,12 +32,12 @@ export function testObservationInterval(row:TestAccountObservation,importedAt:Da
 export class TestAccountsService {
   constructor(@Optional() @Inject(PRISMA) private readonly prisma:PrismaClient|null=null) {}
   get available() {return !!this.prisma;}
-  async observe(observations:TestAccountObservation[],source:{fileHash?:string;kind?:'players'|'build';importedAt?:Date}={}):Promise<number> {
+  async observe(observations:TestAccountObservation[],source:{fileHash?:string;kind?:'players'|'build';importedAt?:Date;jobUnit?:JobUnit}={}):Promise<number> {
     if(!this.prisma)return 0;
     const eligible=observations.map(row=>({...row,uid:row.uid?canonicalPlayerUid(row.uid,{roleId:row.roleId}):row.uid}))
       .filter(row=>row.uid&&/^\d{6,24}$/.test(row.uid)&&testCaptureDistribution(row.scan));
     if(!eligible.length)return 0;
-    return this.prisma.$transaction(async tx=>{
+    return this.prisma.$transaction(tx=>withJobUnit(tx,source.jobUnit,async()=>{
       let importedAt=source.importedAt??new Date();
       if(source.fileHash) {
         const times=await tx.$queryRaw<{imported_at:Date}[]>(Prisma.sql`INSERT INTO test_account_imports(file_hash,imported_at)
@@ -86,7 +87,7 @@ export class TestAccountsService {
           first_seen_at=LEAST(test_account_servers.first_seen_at,EXCLUDED.first_seen_at),
           last_seen_at=GREATEST(test_account_servers.last_seen_at,EXCLUDED.last_seen_at)`);
       return new Set(eligible.filter(row=>testObservationInterval(row,importedAt)).map(row=>row.uid)).size;
-    },{timeout:30_000,maxWait:30_000});
+    }),{timeout:30_000,maxWait:30_000});
   }
 
   /** One query per page, including legacy clients whose individual dates are unknown. */

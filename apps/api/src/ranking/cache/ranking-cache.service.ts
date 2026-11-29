@@ -10,11 +10,14 @@ import {loadScoringCatalog} from '../../players/scoring-catalog';
 import {RaidCurrentNamesResponseSchema} from '@tof-hub/contracts';
 import type {z} from 'zod';
 import type {PlayerTopEntry, RankingQuery} from '../ranking.service';
+import {LocalRankingReadService} from '../projection/local-ranking-read.service';
+import {projectionInteger} from '../projection/projection-config';
 
 export type CachedPlayerRanking = CachedRanking<PlayerTopEntry>;
 export type CachedBoard = 'players' | 'gear';
 export interface CachedRanking<TEntry> {
   available: boolean;
+  updating?:boolean;
   entries: TEntry[];
   total?: number;
   overall?: number;
@@ -32,6 +35,7 @@ export interface CacheMetrics {
   keysCount: number;
   gearKeysCount: number;
   pioneerKeysCount: number;
+  distributedKeysCount?:number;
   usedMemoryHuman?: string;
 }
 
@@ -73,10 +77,11 @@ export class RankingCacheService implements OnModuleInit, OnModuleDestroy {
     this.onRevisionChange = cb;
   }
 
-  isReady() { return this.redis !== null && this.isConnected && this.prisma !== null; }
+  isReady() { return process.env.RANKING_RESULT_CACHE_ENABLED!=='false' && this.redis !== null && this.isConnected && (this.prisma !== null||!!this.localRead?.enabled); }
 
   constructor(
     @Optional() @Inject(PRISMA) private readonly prisma: PrismaClient | null = null,
+    @Optional() @Inject(LocalRankingReadService) private readonly localRead:LocalRankingReadService|null=null,
   ) {}
 
   async onModuleInit() {
@@ -139,7 +144,9 @@ export class RankingCacheService implements OnModuleInit, OnModuleDestroy {
    * Search and deep pagination remain uncached to avoid filling Redis with one-off queries.
    */
   isWhitelisted(query: RankingQuery, board: CachedBoard = 'players'): boolean {
-    if (query.offset && query.offset > 0) return false;
+    const offset=query.offset??0;
+    const pages=projectionInteger(process.env,'RANKING_CACHE_MAX_PAGES',1,1,5);
+    if(offset<0||offset%query.limit!==0||offset>=pages*query.limit)return false;
     if (![50, 100].includes(query.limit)) return false;
     if (query.q) return false;
     if (query.dataset) return false;
@@ -161,7 +168,8 @@ export class RankingCacheService implements OnModuleInit, OnModuleDestroy {
     return `${role}:${track}:${region}:${limit}`
       + (query.verified ? ':verified=1' : '')
       + (query.places === 'global' ? ':places=global' : '')
-      + (query.sort && query.sort !== 'grv' ? `:sort=${query.sort}` : '');
+      + (query.sort && query.sort !== 'grv' ? `:sort=${query.sort}` : '')
+      + (query.offset ? `:offset=${query.offset}` : '');
   }
 
   /**
@@ -180,10 +188,11 @@ export class RankingCacheService implements OnModuleInit, OnModuleDestroy {
    * Redis stores results only, never a revision pointer that can outlive a missed publication.
    */
   async getRevision(id = REVISION_ROW_ID): Promise<string> {
-    if (!this.prisma) throw new Error('Ranking database is not configured');
-    const row = await this.prisma.scoringRevision.findUnique({where: {id}, select: {fingerprint: true}});
-    const current = row?.fingerprint ?? '0';
-    if (!/^\d+$/.test(current)) throw new Error('Invalid durable ranking revision');
+    const local=id===REVISION_ROW_ID&&this.localRead?.enabled;
+    if(!local&&!this.prisma)throw new Error('Ranking database is not configured');
+    const row = local?null:await this.prisma!.scoringRevision.findUnique({where: {id}, select: {fingerprint: true}});
+    const current = local?await this.localRead!.revision():row?.fingerprint ?? '0';
+    if (!local&&!/^\d+$/.test(current)) throw new Error('Invalid durable ranking revision');
     if (id === REVISION_ROW_ID && this.lastKnownRevision !== null && this.lastKnownRevision !== current) {
       this.logger.log(`Detected revision change in getRevision: v${this.lastKnownRevision} -> v${current}`);
       this.onRevisionChange?.(current);
@@ -207,6 +216,7 @@ export class RankingCacheService implements OnModuleInit, OnModuleDestroy {
     );
     if (!result?.[0]?.fingerprint) throw new Error('Ranking revision was not updated');
     const newRevision = result[0].fingerprint;
+    if(this.localRead?.enabled)return this.getRevision();
 
     this.logger.log(`Ranking data revision bumped to v${newRevision}`);
     const prevRev = this.lastKnownRevision;
@@ -249,7 +259,9 @@ export class RankingCacheService implements OnModuleInit, OnModuleDestroy {
       // Keep the scheduled boards through the next daily pass. The revision still gates every read.
       const daily = (!query.sort || query.sort === 'grv') && !query.verified && query.places !== 'global'
         && (!query.slot || (query.track === 'all' && query.role === 'dps' && !query.region));
-      await this.redis!.set(key, payload, 'EX', daily ? DAILY_BOARD_TTL_SECONDS : DEFAULT_TTL_SECONDS);
+      const ttl=daily?projectionInteger(process.env,'RANKING_CACHE_DAILY_TTL_SECONDS',DAILY_BOARD_TTL_SECONDS,30,172800)
+        :projectionInteger(process.env,'RANKING_CACHE_TTL_SECONDS',DEFAULT_TTL_SECONDS,30,86400);
+      await this.redis!.set(key, payload, 'EX', ttl);
     } catch (err: any) {
       this.logger.warn(`Failed to cache ranking key: ${err.message}`);
     }
@@ -261,7 +273,7 @@ export class RankingCacheService implements OnModuleInit, OnModuleDestroy {
   async getOrCompute<TEntry = PlayerTopEntry>(
     query: RankingQuery,
     compute: () => Promise<CachedRanking<TEntry>>,
-    options: {refresh?: boolean; board?: CachedBoard} = {},
+    options: {refresh?: boolean; board?: CachedBoard; version?:{key:string;current:()=>Promise<boolean>;publishKey?:()=>string}} = {},
   ): Promise<CachedRanking<TEntry>> {
     const board = options.board ?? 'players';
     if (!this.isWhitelisted(query, board) || !this.isReady()) {
@@ -270,7 +282,7 @@ export class RankingCacheService implements OnModuleInit, OnModuleDestroy {
     }
 
     let revision: string;
-    try { revision = await this.getRevision(); }
+    try { revision = options.version?.key ?? await this.getRevision(); }
     catch {
       this.metrics.errors++;
       this.metrics.bypasses++;
@@ -308,7 +320,11 @@ export class RankingCacheService implements OnModuleInit, OnModuleDestroy {
     const promise = Promise.resolve().then(async () => {
       try {
         const result = await compute();
-        await this.set(query, result, revision, board);
+        // The computation may span a generation switch or moderation update.
+        // Its repeatable-read result is valid, but must not poison another
+        // generation's cache namespace.
+        const current=options.version?await options.version.current().catch(()=>false):await this.getRevision().catch(()=>null)===revision;
+        if(current)await this.set(query, result, options.version?.publishKey?.()??revision, board);
         return result;
       } finally {
         this.inFlight.delete(key);
@@ -321,6 +337,16 @@ export class RankingCacheService implements OnModuleInit, OnModuleDestroy {
 
   recordWarmup() {
     this.metrics.warmups++;
+  }
+  async warmupCapacity() {
+    if(!this.isReady())return false;
+    try {
+      const memory=await this.redis!.info('memory');
+      const used=Number(/^used_memory:(\d+)/m.exec(memory)?.[1]??NaN);
+      const maximum=Number(/^maxmemory:(\d+)/m.exec(memory)?.[1]??NaN);
+      // Stop before eviction pressure; this never modifies Redis' actual limit.
+      return Number.isFinite(used)&&Number.isFinite(maximum)&&maximum>0&&used<maximum*0.75;
+    } catch {return false;}
   }
 
   /** Exact profile identities share Redis entries across batches, UID searches and nickname hovers. */
@@ -459,6 +485,7 @@ export class RankingCacheService implements OnModuleInit, OnModuleDestroy {
     let keysCount = 0;
     let gearKeysCount = 0;
     let pioneerKeysCount = 0;
+    let distributedKeysCount=0;
     let usedMemoryHuman: string | undefined;
 
     if (this.redis && this.isConnected) {
@@ -470,6 +497,7 @@ export class RankingCacheService implements OnModuleInit, OnModuleDestroy {
           keysCount += keys.filter(key => key.startsWith(`ranking:players:s2:v${revision}:`)).length;
           gearKeysCount += keys.filter(key => key.startsWith(`ranking:gear:s1:v${revision}:`)).length;
           pioneerKeysCount += keys.filter(key => key.startsWith('ranking:pioneer:s1:')).length;
+          distributedKeysCount+=keys.filter(key=>key.includes(':vcompute-v1:')||key.includes(':vpioneer:compute-v1:')).length;
         } while (cursor !== '0');
         const memoryInfo = await this.redis.info('memory');
         const match = /used_memory_human:([^\r\n]+)/.exec(memoryInfo);
@@ -490,6 +518,7 @@ export class RankingCacheService implements OnModuleInit, OnModuleDestroy {
       keysCount,
       gearKeysCount,
       pioneerKeysCount,
+      distributedKeysCount,
       usedMemoryHuman,
     };
   }

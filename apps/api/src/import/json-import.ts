@@ -3,6 +3,21 @@ import { SEALED_FILES, type SealedFileKind } from '@tof-hub/contracts';
 import { BadRequestException } from '@nestjs/common';
 import { assertJsonDepth, safeJsonReviver } from '../security/json-safety';
 import { IMPORT_KEY_ID } from './sealed-envelope';
+import type {BinaryPayloadSource} from '../database/binary-payload';
+
+/** Keep sealed uploads byte-for-byte for streaming validation; adapt plain JSON once. */
+export function prepareJsonImportBytes(kind: SealedFileKind, body: unknown, privateKey: KeyObject | null): Buffer | BinaryPayloadSource {
+  // Queue recovery supplies encrypted chunks, not an HTTP JSON object. Never
+  // stringify that source: doing so would discard its replayable read function.
+  if (body && typeof body === 'object' && 'size' in body && 'read' in body && typeof body.read === 'function') {
+    return body as BinaryPayloadSource;
+  }
+  const bytes = Buffer.isBuffer(body) ? body : typeof body === 'string' ? Buffer.from(body) : null;
+  if (bytes && /^\s*\{\s*"format"\s*:\s*"([a-z0-9-]{1,64})"/.exec(bytes.subarray(0, 256).toString('utf8'))?.[1] === SEALED_FILES[kind].format) {
+    return bytes;
+  }
+  return Buffer.from(JSON.stringify(prepareJsonImport(kind, body, privateKey)) ?? '');
+}
 
 /** Accept public JSON through the existing schema, queue and persistence pipeline. */
 export function prepareJsonImport(kind: SealedFileKind, body: unknown, privateKey: KeyObject | null): unknown {

@@ -6,6 +6,9 @@ import {join} from 'node:path';
 import {gameDataDirectory, loadScoringCatalog} from '../../players/scoring-catalog';
 import {RankingCacheService, type CachedBoard} from './ranking-cache.service';
 import {RankingService, type RankingQuery} from '../ranking.service';
+import {DistributedWarmupService} from '../compute/distributed-warmup.service';
+import {Optional} from '@nestjs/common';
+import {projectionInteger} from '../projection/projection-config';
 
 type WarmupTarget = RankingQuery & {board?: CachedBoard};
 const RAID_LOOKUP_BATCH = 500;
@@ -40,14 +43,18 @@ export class RankingCacheWarmupService implements OnApplicationBootstrap, OnModu
   private lastSummary: WarmupSummary | null = null;
   private destroyed = false;
   private dailyTimer: NodeJS.Timeout | null = null;
-  private enabled() {return !this.destroyed && process.env.RANKING_WARMUP !== 'false' && process.env.RANKING_WARMUP_ENABLED !== 'false';}
+  private enabled() {return !this.destroyed && process.env.RANKING_COMPUTE_ROLE !== 'gateway' && process.env.RANKING_WARMUP !== 'false' && process.env.RANKING_WARMUP_ENABLED !== 'false';}
 
   constructor(
     private readonly cache: RankingCacheService,
     @Inject(forwardRef(() => RankingService)) private readonly ranking: RankingService,
+    @Optional() @Inject(DistributedWarmupService) private readonly distributed:DistributedWarmupService|null=null,
   ) {}
 
   onApplicationBootstrap() {
+    if(this.enabled()&&process.env.RANKING_COMPUTE_ROLE==='compute') {
+      this.distributed?.start(mode=>this.getTargets(mode));return;
+    }
     if (!this.enabled()) {
       this.logger.log('Ranking cache warmup is disabled by configuration');
       return;
@@ -74,6 +81,7 @@ export class RankingCacheWarmupService implements OnApplicationBootstrap, OnModu
   }
 
   onModuleDestroy() {
+    this.distributed?.stop();
     this.destroyed = true;
     if (this.pendingDebounceTimer) clearTimeout(this.pendingDebounceTimer);
     if (this.dailyTimer) clearTimeout(this.dailyTimer);
@@ -84,6 +92,7 @@ export class RankingCacheWarmupService implements OnApplicationBootstrap, OnModu
     overrideMode?: 'minimal' | 'full',
     force = false,
   ): Promise<WarmupSummary | null> {
+    if(this.enabled()&&process.env.RANKING_COMPUTE_ROLE==='compute'){this.distributed?.request();return null;}
     if (!this.enabled() || !this.cache.isReady()) return null;
     if (this.isWarming) {
       this.logger.log(`Warmup already in progress, scheduling rerun once finished (${reason})`);
@@ -303,6 +312,8 @@ export class RankingCacheWarmupService implements OnApplicationBootstrap, OnModu
     for (const slot of Object.keys(catalog?.allowedStats ?? {})) {
       add({board:'gear', track:'all', role:'dps', slot, limit:100});
     }
-    return fullTargets;
+    const pages=projectionInteger(process.env,'RANKING_CACHE_MAX_PAGES',1,1,5);
+    return [...fullTargets,...fullTargets.filter(query=>!query.dataset).flatMap(query=>
+      Array.from({length:pages-1},(_,index)=>({...query,offset:(index+1)*query.limit})))];
   }
 }

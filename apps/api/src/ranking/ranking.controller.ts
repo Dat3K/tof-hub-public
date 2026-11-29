@@ -6,6 +6,10 @@ import {InspectImportService} from './inspect-import.service';
 import {RankingCacheService} from './cache/ranking-cache.service';
 import {RankingCacheWarmupService} from './cache/ranking-cache-warmup.service';
 import {RaidCurrentNamesRequestSchema} from '@tof-hub/contracts';
+import {LocalRankingReadService} from './projection/local-ranking-read.service';
+import {RankingComputeClient} from './compute/ranking-compute-client';
+import {RankingGatewayService} from './compute/ranking-gateway.service';
+import {DistributedWarmupService} from './compute/distributed-warmup.service';
 
 function checkAdminKey(providedKey: string | undefined): boolean {
   const expectedKey = process.env.RANKING_CACHE_STATUS_KEY || process.env.ADMIN_KEY;
@@ -19,7 +23,14 @@ export class RankingController {
     private readonly inspect:InspectImportService,
     @Optional() @Inject(RankingCacheService) private readonly cache:RankingCacheService|null=null,
     @Optional() @Inject(RankingCacheWarmupService) private readonly warmup:RankingCacheWarmupService|null=null,
+    @Optional() @Inject(LocalRankingReadService) private readonly localRead:LocalRankingReadService|null=null,
+    @Optional() @Inject(RankingComputeClient) private readonly compute:RankingComputeClient|null=null,
+    @Optional() @Inject(RankingGatewayService) private readonly gateway:RankingGatewayService|null=null,
+    @Optional() @Inject(DistributedWarmupService) private readonly distributedWarmup:DistributedWarmupService|null=null,
   ) {}
+
+  @Get('status') @Header('Cache-Control','no-store')
+  projectionStatus(){return this.localRead?.status()??{mode:'legacy',state:'legacy'};}
 
   @Get('cache/status') @Header('Cache-Control','no-store')
   async cacheStatus(
@@ -34,7 +45,7 @@ export class RankingController {
 
     const metrics = await this.cache?.getMetrics() ?? { connected: false, revision: '1' };
     const lastWarmup = this.warmup?.getLastSummary() ?? null;
-    return { ...metrics, lastWarmup };
+    return { ...metrics, lastWarmup, compute:this.compute?.getMetrics()??null,gateway:this.gateway?.getMetrics()??null,distributedWarmup:this.distributedWarmup?.getMetrics()??null };
   }
 
   @Post('cache/warmup') @Header('Cache-Control','no-store')
@@ -66,5 +77,5 @@ export class RankingController {
   gearRank(@Query() query:Record<string,unknown>) {return this.ranking.boardRank('gear',parseRankingQuery(query),Number(query.score));}
   /** `players-<date>.tofplayers` from the capture app, sent as application/octet-stream; answers with its queue job. */
   @Post('inspect') @Header('Cache-Control','no-store')
-  importInspect(@Body() body:Buffer,@Ip() ip:string) {return this.inspect.enqueue(body,ip);}
+  importInspect(@Body() body:Buffer,@Ip() ip:string,@Headers('idempotency-key') key?:string) {return this.inspect.enqueue(body,ip,key);}
 }

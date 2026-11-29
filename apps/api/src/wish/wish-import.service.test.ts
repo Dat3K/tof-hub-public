@@ -432,17 +432,17 @@ describe('WishImportService', () => {
     expect(completed.result?.accessToken).toMatch(/^wtk_[a-f0-9]{48}$/);
     const token = completed.result!.accessToken!;
     // Token works from a different IP; the importer IP works without a token.
-    expect(access.checkAccess(completed.result!.profileId, { token, ip: '192.0.2.99' })).toBe(true);
-    expect(access.checkAccess(completed.result!.profileId, { ip: '192.0.2.21' })).toBe(true);
-    expect(access.checkAccess(completed.result!.profileId, { ip: '192.0.2.99' })).toBe(true);
-    expect(access.checkAccess(completed.result!.profileId, { ip: '192.0.2.100' })).toBe(false);
+    expect(await access.checkAccess(completed.result!.profileId, { token, ip: '192.0.2.99' })).toBe(true);
+    expect(await access.checkAccess(completed.result!.profileId, { ip: '192.0.2.21' })).toBe(true);
+    expect(await access.checkAccess(completed.result!.profileId, { ip: '192.0.2.99' })).toBe(true);
+    expect(await access.checkAccess(completed.result!.profileId, { ip: '192.0.2.100' })).toBe(false);
     // An update import notes the new IP but does not mint another token.
     const update = (await service.enqueue(seal(payload, publicKey.public_key_pem!, publicKey.key_id!), '192.0.2.22',[token]));
     const updated = await awaitFinished(service, update.id);
     expect(updated.state).toBe('complete');
     expect(updated.result?.accessToken).toBeUndefined();
-    expect(access.checkAccess(completed.result!.profileId, { ip: '192.0.2.22' })).toBe(true);
-    expect(token).not.toBe(access.issueDeviceToken(completed.result!.profileId, 'phone'));
+    expect(await access.checkAccess(completed.result!.profileId, { ip: '192.0.2.22' })).toBe(true);
+    expect(token).not.toBe(await access.issueDeviceToken(completed.result!.profileId, 'phone'));
     await repository.close();
   });
 

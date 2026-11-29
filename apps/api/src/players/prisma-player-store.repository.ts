@@ -1,7 +1,9 @@
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {withBestTracks} from '../ranking/best-tracks';
 import {normalizeSearchText} from '@tof-hub/contracts';
-import type {GearWrite,PlayerFields,PlayerStoreRepository,StoredGear,StoredPlayer,TrackScore,UploadWrite} from './player-store.repository';
+import {withJobUnit,type JobUnit} from '../database/job-unit';
+import type {GearWrite,PlannedIdentity,PlayerFields,PlayerStoreRepository,StoredGear,StoredPlayer,TrackScore,UploadWrite} from './player-store.repository';
+import {gearObservation} from './gear-observation';
 
 type Client=PrismaClient|Prisma.TransactionClient;
 const json=(value:unknown)=>value===null?Prisma.JsonNull:value as Prisma.InputJsonValue;
@@ -18,34 +20,53 @@ function playerData<T extends PlayerFields>(fields:T) {
   return {...rest,...(accountStats?{accountStats:accountStats as Prisma.InputJsonObject}:{}),
     ...(typeof rest.nickname==='string'?{searchName:normalizeSearchText(rest.nickname)}:{})};
 }
+function gearUpdateData(fields:Partial<Omit<StoredGear,'id'>>):Prisma.GearItemUncheckedUpdateInput {
+  const {stats,statsBeforeTitan,augments,...rest}=fields;
+  return {...rest,...(stats?{stats:json(stats)}:{}),
+    ...(statsBeforeTitan!==undefined?{statsBeforeTitan:json(statsBeforeTitan)}:{}),...(augments?{augments:json(augments)}:{})};
+}
 
 export class PrismaPlayerStoreRepository implements PlayerStoreRepository {
+  private rankingRevisionDirty=false;
   constructor(private readonly client:Client,private readonly deferRankingRevision=false) {}
 
-  transaction<T>(work:(repository:PlayerStoreRepository)=>Promise<T>):Promise<T> {
-    if(!('$transaction' in this.client))return work(this);
+  transaction<T>(work:(repository:PlayerStoreRepository)=>Promise<T>,unit?:JobUnit):Promise<T> {
+    if(!('$transaction' in this.client))return withJobUnit(this.client,unit,()=>work(this));
     // Scoring a player (every role, track and known piece) can outlast the 5 s default on a cold ceiling cache.
-    return (this.client as PrismaClient).$transaction(tx=>work(new PrismaPlayerStoreRepository(tx,this.deferRankingRevision)),{timeout:60_000,maxWait:60_000});
+    return (this.client as PrismaClient).$transaction(tx=>withJobUnit(tx,unit,async()=>{
+      const repository=new PrismaPlayerStoreRepository(tx,true);
+      const result=await work(repository);
+      await repository.flushRankingRevision();
+      return result;
+    }),{timeout:60_000,maxWait:60_000});
+  }
+  async flushRankingRevision() {
+    if(this.rankingRevisionDirty) {
+      await new PrismaPlayerStoreRepository(this.client).bumpRankingRevision();
+      this.rankingRevisionDirty=false;
+    }
   }
   async findPlayer({uid,roleId}:{uid?:string;roleId?:string}):Promise<StoredPlayer|null> {
     const or=[...(uid?[{uid}]:[]),...(roleId?[{roleId}]:[])];
     const row=or.length?await this.client.player.findFirst({where:{OR:or}}):null;
     return row?playerRow(row):null;
   }
+  async findPlayerById(id:string):Promise<StoredPlayer|null> {
+    const row=await this.client.player.findUnique({where:{id}});
+    return row?playerRow(row):null;
+  }
   async bumpRankingRevision() {
-    // A full rescore publishes one revision per saved batch instead of one per gear piece.
-    if(this.deferRankingRevision)return;
-    if ('$executeRaw' in this.client) {
-      await (this.client as PrismaClient).$executeRaw(
+    // Publish once per player transaction, atomically with its data, including during a partial rescore.
+    if(this.deferRankingRevision){this.rankingRevisionDirty=true;return;}
+    await this.client.$executeRaw(
         Prisma.sql`INSERT INTO scoring_revisions (id, fingerprint, updated_at)
           VALUES ('ranking:players', '1', NOW())
           ON CONFLICT (id) DO UPDATE
           SET fingerprint = (scoring_revisions.fingerprint::bigint + 1)::text, updated_at = NOW()`
-      ).catch(()=>{});
-    }
+    );
   }
-  async createPlayer(fields:PlayerFields&{firstSeenAt:Date;lastSeenAt:Date}):Promise<StoredPlayer> {
-    const row=await this.client.player.create({data:playerData(fields)});
+  async createPlayer(fields:PlayerFields&{firstSeenAt:Date;lastSeenAt:Date},creation?:PlannedIdentity):Promise<StoredPlayer> {
+    const row=await this.client.player.create({data:{...playerData(fields),...(creation?{id:creation.id}:{})}});
     await this.bumpRankingRevision();
     return playerRow(row);
   }
@@ -61,28 +82,25 @@ export class PrismaPlayerStoreRepository implements PlayerStoreRepository {
     if(!existing)await this.client.playerName.create({data:{playerId,nickname,searchName:normalizeSearchText(nickname),firstSeenAt:seenAt,lastSeenAt:seenAt}});
     else await this.client.playerName.update({where:{id:existing.id},data:{firstSeenAt:seenAt<existing.firstSeenAt?seenAt:existing.firstSeenAt,lastSeenAt:seenAt>existing.lastSeenAt?seenAt:existing.lastSeenAt}});
   }
-  async createUpload(upload:UploadWrite) {
+  async createUpload(upload:UploadWrite,creation?:PlannedIdentity) {
     const existing=await this.client.upload.findUnique({where:{kind_fileSha256:{kind:upload.kind,fileSha256:upload.fileSha256}}});
-    return existing?null:(await this.client.upload.create({data:upload})).id;
+    return existing?null:(await this.client.upload.create({data:{...upload,...(creation?{id:creation.id}:{})}})).id;
   }
-  async upsertGear(gear:GearWrite,uploadId:string|null):Promise<StoredGear> {
-    const {seenAt,lastSeenAt,equipped,...fields}=gear;
+  async upsertGear(gear:GearWrite,uploadId:string|null,creation?:PlannedIdentity):Promise<StoredGear> {
     const existing=await this.client.gearItem.findUnique({where:{playerId_fingerprint:{playerId:gear.playerId,fingerprint:gear.fingerprint}}});
-    const {augmentCount,...rest}=fields;
-    // An inspect has no Titan click count: it never erases one read from an own capture.
-    const values={...rest,...(augmentCount===null?{}:{augmentCount}),stats:json(fields.stats),statsBeforeTitan:json(fields.statsBeforeTitan),augments:json(fields.augments)};
-    if(!existing)return gearRow(await this.client.gearItem.create({data:{...values,equipped,uploadId,firstSeenAt:seenAt,lastSeenAt}}));
-    // An older observation never unequips or rewinds a piece; replaceEquipped handles the current set.
-    const newer=lastSeenAt>=existing.lastSeenAt;
-    return gearRow(await this.client.gearItem.update({where:{id:existing.id},data:{...(newer?values:{}),...(equipped?{equipped:true}:{}),
-      firstSeenAt:seenAt<existing.firstSeenAt?seenAt:existing.firstSeenAt,lastSeenAt:lastSeenAt>existing.lastSeenAt?lastSeenAt:existing.lastSeenAt}}));
+    if(!existing){
+      const {stats,statsBeforeTitan,augments,...rest}=gearObservation(gear,null);
+      return gearRow(await this.client.gearItem.create({data:{...rest,...(creation?{id:creation.id}:{}),uploadId,
+        stats:json(stats),statsBeforeTitan:json(statsBeforeTitan),augments:json(augments)}}));
+    }
+    return gearRow(await this.client.gearItem.update({where:{id:existing.id},data:gearUpdateData(gearObservation(gear,gearRow(existing)))}));
   }
   async replaceEquipped(playerId:string,slots:string[],equippedIds:string[]) {
     await this.client.gearItem.updateMany({where:{playerId,slot:{in:slots},id:{notIn:equippedIds}},data:{equipped:false}});
   }
   async listEquipped(playerId:string) {return (await this.client.gearItem.findMany({where:{playerId,equipped:true}})).map(gearRow);}
   async listPlayers():Promise<StoredPlayer[]> {return (await this.client.player.findMany({orderBy:{createdAt:'asc'}})).map(playerRow);}
-  async listGear(playerId:string) {return (await this.client.gearItem.findMany({where:{playerId}})).map(gearRow);}
+  async listGear(playerId:string) {return (await this.client.gearItem.findMany({where:{playerId},orderBy:[{slot:'asc'},{fingerprint:'asc'}]})).map(gearRow);}
   // Merge base/best-track rows in bounded groups, leaving unchanged indexed scores untouched.
   // Updating one track no longer rebuilds the piece's complete set of ranking indexes;
   // removed tracks are still deleted before the active ranking revision is published.
@@ -123,9 +141,7 @@ export class PrismaPlayerStoreRepository implements PlayerStoreRepository {
     }
   }
   async updateGear(id:string,fields:Partial<Omit<StoredGear,'id'|'playerId'>>) {
-    const {stats,statsBeforeTitan,augments,...rest}=fields;
-    const row=gearRow(await this.client.gearItem.update({where:{id},data:{...rest,...(stats?{stats:json(stats)}:{}),
-      ...(statsBeforeTitan!==undefined?{statsBeforeTitan:json(statsBeforeTitan)}:{}),...(augments?{augments:json(augments)}:{})}}));
+    const row=gearRow(await this.client.gearItem.update({where:{id},data:gearUpdateData(fields)}));
     await this.bumpRankingRevision();
     return row;
   }
@@ -136,7 +152,8 @@ export class PrismaPlayerStoreRepository implements PlayerStoreRepository {
     await this.bumpRankingRevision();
   }
   async listGearScores(playerId:string) {
-    return (await this.client.gearScore.findMany({where:{gear:{playerId}},select:{gearItemId:true,track:true,score:true}}))
+    return (await this.client.gearScore.findMany({where:{gear:{playerId}},select:{gearItemId:true,track:true,score:true},
+      orderBy:[{gear:{slot:'asc'}},{gear:{fingerprint:'asc'}},{track:'asc'}]}))
       .map(row=>({gearId:row.gearItemId,track:row.track,score:row.score}));
   }
   async listScoredGearIds(playerId:string) {
@@ -152,9 +169,9 @@ export class PrismaPlayerStoreRepository implements PlayerStoreRepository {
       await this.bumpRankingRevision();
     }
   }
-  async createBuild(build:{playerId:string;uploadId:string|null;capturedAt:Date;combatScore:number|null;element:string|null;role:string|null;draft:unknown;gear:{slot:string;gearId:string}[]}) {
+  async createBuild(build:{playerId:string;uploadId:string|null;capturedAt:Date;combatScore:number|null;element:string|null;role:string|null;draft:unknown;gear:{slot:string;gearId:string}[]},creation?:PlannedIdentity) {
     await this.client.build.updateMany({where:{playerId:build.playerId,isCurrent:true},data:{isCurrent:false}});
-    const created=await this.client.build.create({data:{playerId:build.playerId,uploadId:build.uploadId,capturedAt:build.capturedAt,combatScore:build.combatScore,
+    const created=await this.client.build.create({data:{...(creation?{id:creation.id}:{}),playerId:build.playerId,uploadId:build.uploadId,capturedAt:build.capturedAt,combatScore:build.combatScore,
       element:build.element,role:build.role,draft:json(build.draft),gear:{create:build.gear.map(item=>({slot:item.slot,gearItemId:item.gearId}))}}});
     await this.bumpRankingRevision();
     return created.id;
@@ -174,7 +191,7 @@ export class PrismaPlayerStoreRepository implements PlayerStoreRepository {
     if(rows.length) {
       await this.client.playerScore.createMany({data:rows.map(score=>({playerId,track:score.track,region,buildId:kept,
         score:score.score,maxScore:score.maxScore,sourceTrack:score.sourceTrack??null,gearIds:score.gearIds??[]}))});
-      await this.bumpRankingRevision();
     }
+    await this.bumpRankingRevision();
   }
 }

@@ -1,4 +1,4 @@
-import {Controller,Get,Global,Header,Ip,Module,NotFoundException,Param} from '@nestjs/common';
+import {Body,Controller,Get,Global,Header,Headers,HttpCode,Ip,Module,NotFoundException,Param,Post} from '@nestjs/common';
 import type {PrismaClient} from '@prisma/client';
 import {PRISMA} from '../database/database.module';
 import {JobQueueService,QUEUE_STORE} from './job-queue.service';
@@ -18,10 +18,14 @@ export class QueueController {
   }
   /** One-time response required by the page that submitted a build-card import. */
   @Get('jobs/:id/delivery') @Header('Cache-Control','no-store')
-  async delivery(@Param('id') id:string,@Ip() ip:string) {
-    const result=await this.queue.takeDelivery(id,ip);
+  async delivery(@Param('id') id:string,@Ip() ip:string,@Headers('x-tof-delivery-receipt') receipt?:string) {
+    const result=receipt==='1'?await this.queue.readDelivery(id,ip):await this.queue.takeDelivery(id,ip);
     if(result===null)throw new NotFoundException('Job result not found');
     return result;
+  }
+  @Post('jobs/:id/delivery/ack') @HttpCode(204) @Header('Cache-Control','no-store')
+  async acknowledge(@Param('id') id:string,@Ip() ip:string,@Body() body?:{receipt?:unknown}) {
+    if(!await this.queue.acknowledgeDelivery(id,ip,body?.receipt))throw new NotFoundException('Job result not found');
   }
 }
 

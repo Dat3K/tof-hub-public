@@ -9,7 +9,7 @@ import type {ScoringCatalog} from './scoring-catalog';
 
 type Source={name:string;content:string};
 /** Hash compiled runtime files, not a manually bumped version or file timestamps. */
-function runtimeScoringSources():Source[] {
+export function runtimeScoringSources():Source[] {
   const directory=path.dirname(require.resolve('@tof-hub/game-domain'));
   const sources:Source[]=[];
   const visit=(folder:string)=>{
@@ -23,7 +23,7 @@ function runtimeScoringSources():Source[] {
   // Wish analytics and other tool domains do not affect stored gear/player ratings.
   // Build has no runtime imports outside this directory; its scoring dependencies remain fingerprinted.
   visit(path.join(directory,'build'));
-  for(const name of ['player-store.service','prisma-player-store.repository','scoring-catalog','../ranking/best-tracks']) {
+  for(const name of ['player-store.service','prisma-player-store.repository','gear-observation','player-import-plan','prisma-player-import','scoring-catalog','../ranking/best-tracks']) {
     const base=path.resolve(__dirname,name),file=fs.existsSync(base+'.js')?base+'.js':base+'.ts';
     const content=fs.readFileSync(file,'utf8');
     // This append writes only private nickname observations, never player/gear scores.
@@ -66,9 +66,9 @@ export async function ensureCurrentPlayerScores(prisma:PrismaClient,pool:Pick<Po
     const checkpoint=(await prisma.scoringRevision.findUnique({where:{id:checkpointId}}))?.fingerprint.split('|');
     const afterId=checkpoint?.[0]===fingerprint?checkpoint[1]:undefined;
     if(afterId)log(`Continuing after player ${afterId}.`);
-    // Player transactions skip per-piece revision writes; each saved batch publishes one for the ranking caches.
+    // Each player transaction publishes its data revision, even if a later player fails before the next checkpoint.
     const publish=new PrismaPlayerStoreRepository(prisma);
-    const service=new PlayerStoreService(new PrismaPlayerStoreRepository(prisma,true),catalog);
+    const service=new PlayerStoreService(new PrismaPlayerStoreRepository(prisma),catalog);
     const result=await service.rescoreAll({afterId,pauseMs,onProgress:async({lastPlayerId,done,total})=>{
       const value=`${fingerprint}|${lastPlayerId}`;
       await prisma.scoringRevision.upsert({where:{id:checkpointId},create:{id:checkpointId,fingerprint:value},update:{fingerprint:value}});

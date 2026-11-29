@@ -1,3 +1,5 @@
+import type {JobUnit} from '../database/job-unit';
+
 /** Persistence used by PlayerStoreService. Prisma in production, an in-memory map in tests. */
 export interface StoredPlayer {
   id:string;uid:string|null;roleId:string|null;nickname:string|null;serverId:string|null;region:string|null;level:number|null;crew:string|null;
@@ -26,16 +28,18 @@ export interface TrackScore {track:string;score:number;maxScore:number;sourceTra
   /** Player totals: the pieces behind the score. */
   gearIds?:string[]}
 export interface UploadWrite {kind:string;fileSha256:string;exporterName:string;exporterVersion:string;ipHash:string;ip?:string|null;playerId:string}
+/** Allocate an internal identifier while planning, before the authoritative transaction. */
+export interface PlannedIdentity {id:string}
 
 export interface PlayerStoreRepository {
-  transaction<T>(work:(repository:PlayerStoreRepository)=>Promise<T>):Promise<T>;
+  transaction<T>(work:(repository:PlayerStoreRepository)=>Promise<T>,unit?:JobUnit):Promise<T>;
   findPlayer(identity:{uid?:string;roleId?:string}):Promise<StoredPlayer|null>;
-  createPlayer(fields:PlayerFields&{firstSeenAt:Date;lastSeenAt:Date}):Promise<StoredPlayer>;
+  createPlayer(fields:PlayerFields&{firstSeenAt:Date;lastSeenAt:Date},creation?:PlannedIdentity):Promise<StoredPlayer>;
   updatePlayer(id:string,fields:PlayerFields):Promise<StoredPlayer>;
   touchName(playerId:string,nickname:string,seenAt:Date):Promise<void>;
   /** Null when the same file was already accepted (unique kind + SHA-256). */
-  createUpload(upload:UploadWrite):Promise<string|null>;
-  upsertGear(gear:GearWrite,uploadId:string|null):Promise<StoredGear>;
+  createUpload(upload:UploadWrite,creation?:PlannedIdentity):Promise<string|null>;
+  upsertGear(gear:GearWrite,uploadId:string|null,creation?:PlannedIdentity):Promise<StoredGear>;
   /** Unequip the player's other pieces in these slots. */
   replaceEquipped(playerId:string,slots:string[],equippedIds:string[]):Promise<void>;
   listEquipped(playerId:string):Promise<StoredGear[]>;
@@ -56,6 +60,6 @@ export interface PlayerStoreRepository {
   /** Pieces behind the player's stored totals (`player_scores.gear_ids` of every role and track). */
   listScoredGearIds(playerId:string):Promise<string[]>;
   deleteGear(ids:string[]):Promise<void>;
-  createBuild(build:{playerId:string;uploadId:string|null;capturedAt:Date;combatScore:number|null;element:string|null;role:string|null;draft:unknown;gear:{slot:string;gearId:string}[]}):Promise<string>;
+  createBuild(build:{playerId:string;uploadId:string|null;capturedAt:Date;combatScore:number|null;element:string|null;role:string|null;draft:unknown;gear:{slot:string;gearId:string}[]},creation?:PlannedIdentity):Promise<string>;
   savePlayerScores(playerId:string,region:string|null,buildId:string|null,scores:TrackScore[]):Promise<void>;
 }

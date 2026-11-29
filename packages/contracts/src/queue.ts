@@ -4,7 +4,14 @@
  */
 export const QUEUE_KINDS = ['wish-import', 'players-import', 'build-import', 'build-profile'] as const;
 export type QueueKind = (typeof QUEUE_KINDS)[number];
-export type QueueState = 'queued' | 'processing' | 'complete' | 'failed';
+export type QueueState = 'queued' | 'processing' | 'projecting' | 'complete' | 'failed';
+export const QUEUE_DELIVERY_PROTOCOL='tof-queue-delivery-v1';
+/** A private result stays retryable until the receiving browser acknowledges it. */
+export interface QueueDeliveryReceipt<T=unknown> {
+  protocol: typeof QUEUE_DELIVERY_PROTOCOL;
+  data:T;
+  receipt:string;
+}
 
 /** A failed job keeps the HTTP status and message the operation would have answered with, plus its extra fields. */
 export interface QueueJobError {
@@ -30,6 +37,10 @@ export interface QueueJob {
   /** True when a private, short-lived result for the submitting page can be fetched separately. */
   deliveryAvailable?: boolean;
   error?: QueueJobError;
+  /** Private per-profile progress of a recoverable import, not a completion acknowledgement. */
+  progress?: {completed:number;total:number};
+  /** Parallel execution positions refer to queued operations of the same kind. */
+  positionScope?:'queue'|'kind';
 }
 
 /** /tools/queue: every job without who sent it; `mine` marks the viewer's own (same IP). */
@@ -37,5 +48,5 @@ export interface QueueBoard {
   active: { seq: number; kind: QueueKind; state: QueueState; position: number; createdAt: string; startedAt: string | null; mine: boolean }[];
   recent: { seq: number; kind: QueueKind; state: QueueState; createdAt: string; startedAt: string | null; finishedAt: string | null; durationMs: number | null; mine: boolean }[];
   averageMs: Partial<Record<QueueKind, number>>;
-  limits: { maxWaiting: number; perIp: number };
+  limits: { maxWaiting: number; perIp: number; maxRunning?:number; perKind?:number };
 }

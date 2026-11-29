@@ -8,6 +8,7 @@ import {BuildCaptureSchema,canonicalPlayerUid,buildCaptureSigningTexts,canSaveBu
 import {loadImportKey} from '../import/sealed-envelope';
 import {PRISMA} from '../database/database.module';
 import {BUILD_CAPTURE_SIGNATURE_CONTEXT} from './build-import.service';
+import {LocalRankingReadService} from '../ranking/projection/local-ranking-read.service';
 
 /** What a saved profile rates (role × element), its URL slot and background: shared with the page in @tof-hub/contracts. */
 export {PROFILE_ELEMENTS,PROFILE_ROLES,parseProfileSlot,profileSlot,type ProfileArt,type ProfileElement,type ProfileRole,type ProfileSummary};
@@ -34,7 +35,8 @@ export class BuildProfilesService implements OnModuleInit {
   private readonly privateKey=loadImportKey();
   private readonly publicKey:KeyObject|null=this.privateKey?createPublicKey(this.privateKey):null;
   constructor(@Optional() @Inject(JobQueueService) private readonly queue:JobQueueService|null=null,
-    @Optional() @Inject(PRISMA) private readonly prisma:PrismaClient|null=null) {}
+    @Optional() @Inject(PRISMA) private readonly prisma:PrismaClient|null=null,
+    @Optional() @Inject(LocalRankingReadService) private readonly localRead:LocalRankingReadService|null=null) {}
   onModuleInit() {this.queue?.register('build-profile',payload=>{
     const body=JSON.parse(payload.toString('utf8')) as {mode?:unknown};
     return body.mode==='mmo'?this.saveMmo(body):this.save(body);
@@ -63,7 +65,7 @@ export class BuildProfilesService implements OnModuleInit {
     uid=canonicalPlayerUid(uid);
     if(!UID.test(uid))throw new BadRequestException('Invalid UID');
     if(!this.prisma)return {available:false,profiles:[]};
-    const rows=await this.prisma.buildProfile.findMany({where:{uid},orderBy:[{role:'asc'},{element:'asc'}],
+    const rows=await (this.localRead?.prisma??this.prisma).buildProfile.findMany({where:{uid},orderBy:[{role:'asc'},{element:'asc'}],
       select:{role:true,element:true,name:true,savedAt:true,capturedAt:true}});
     return {available:true,profiles:rows.map(row=>({role:row.role as ProfileRole,element:row.element as ProfileElement,
       slot:profileSlot(row.role as ProfileRole,row.element as ProfileElement),name:row.name,savedAt:row.savedAt.toISOString(),capturedAt:row.capturedAt.toISOString()}))};
@@ -73,7 +75,7 @@ export class BuildProfilesService implements OnModuleInit {
     uid=canonicalPlayerUid(uid);
     const parsed=parseProfileSlot(slot);
     if(!UID.test(uid)||!parsed)throw new BadRequestException('Invalid profile');
-    const {prisma}=this.db();
+    const {prisma:writer}=this.db(),prisma=this.localRead?.prisma??writer;
     const row=await prisma.buildProfile.findUnique({where:{uid_role_element:{uid,role:parsed.role,element:parsed.element}}});
     if(!row)throw new NotFoundException('Profile not found');
     return {uid,role:parsed.role,element:parsed.element,slot,name:row.name,savedAt:row.savedAt.toISOString(),
@@ -111,14 +113,14 @@ export class BuildProfilesService implements OnModuleInit {
     uid=canonicalPlayerUid(uid);
     if(!UID.test(uid))throw new BadRequestException('Invalid UID');
     if(!this.prisma)return {available:false,profiles:[]};
-    const rows=await this.prisma.mmoBuildProfile.findMany({where:{uid},select:{role:true,name:true,savedAt:true,capturedAt:true}});
+    const rows=await (this.localRead?.prisma??this.prisma).mmoBuildProfile.findMany({where:{uid},select:{role:true,name:true,savedAt:true,capturedAt:true}});
     return {available:true,profiles:sortMmo(rows.map(mmoSummary))};
   }
 
   async getMmo(uid:string,role:string) {
     uid=canonicalPlayerUid(uid);
     if(!UID.test(uid)||!isMmoProfileRole(role))throw new BadRequestException('Invalid profile');
-    const {prisma}=this.db();
+    const {prisma:writer}=this.db(),prisma=this.localRead?.prisma??writer;
     const row=await prisma.mmoBuildProfile.findUnique({where:{uid_role:{uid,role}}});
     if(!row)throw new NotFoundException('Profile not found');
     return {uid,role,name:row.name,savedAt:row.savedAt.toISOString(),capture:JSON.parse(row.capture) as unknown,
@@ -151,17 +153,20 @@ export class BuildProfilesService implements OnModuleInit {
     if(!parsed.success)throw new BadRequestException('Invalid profiles query');
     const query=parsed.data,empty={entries:[],total:0,offset:query.offset,limit:query.limit};
     if(!this.prisma)return {available:false,...empty};
-    const where:Prisma.MmoBuildProfileWhereInput={...(query.role?{role:query.role}:{}),
-      ...(query.q?{OR:[{uid:{startsWith:query.q}},{name:{contains:query.q,mode:'insensitive'}}]}:{})};
-    const groups=await this.prisma.mmoBuildProfile.groupBy({by:['uid'],where,_max:{savedAt:true},orderBy:{_max:{savedAt:'desc'}}});
-    const page=groups.slice(query.offset,query.offset+query.limit);
-    const rows=page.length?await this.prisma.mmoBuildProfile.findMany({where:{uid:{in:page.map(group=>group.uid)}},
-      select:{uid:true,role:true,name:true,savedAt:true,capturedAt:true},orderBy:{savedAt:'desc'}}):[];
-    return {available:true,...empty,total:groups.length,entries:page.map(group=>{
-      const own=rows.filter(row=>row.uid===group.uid);
-      return {uid:group.uid,name:own[0]?.name??null,serverId:resolvePlayerServer({uid:group.uid}).server?.id??null,
-        updatedAt:(group._max.savedAt??new Date(0)).toISOString(),profiles:sortMmo(own.map(mmoSummary))};
-    })};
+    const read=async(prisma:Prisma.TransactionClient):Promise<MmoProfileDirectoryResponse>=>{
+      const where:Prisma.MmoBuildProfileWhereInput={...(query.role?{role:query.role}:{}),
+        ...(query.q?{OR:[{uid:{startsWith:query.q}},{name:{contains:query.q,mode:'insensitive'}}]}:{})};
+      const groups=await prisma.mmoBuildProfile.groupBy({by:['uid'],where,_max:{savedAt:true},orderBy:{_max:{savedAt:'desc'}}});
+      const page=groups.slice(query.offset,query.offset+query.limit);
+      const rows=page.length?await prisma.mmoBuildProfile.findMany({where:{uid:{in:page.map(group=>group.uid)}},
+        select:{uid:true,role:true,name:true,savedAt:true,capturedAt:true},orderBy:{savedAt:'desc'}}):[];
+      return {available:true,...empty,total:groups.length,entries:page.map(group=>{
+        const own=rows.filter(row=>row.uid===group.uid);
+        return {uid:group.uid,name:own[0]?.name??null,serverId:resolvePlayerServer({uid:group.uid}).server?.id??null,
+          updatedAt:(group._max.savedAt??new Date(0)).toISOString(),profiles:sortMmo(own.map(mmoSummary))};
+      })};
+    };
+    return this.localRead?.enabled?this.localRead.snapshot(read):read(this.prisma);
   }
 
   /** Shared import proof: a rank request cannot replace the signed gear or supply its own score. */

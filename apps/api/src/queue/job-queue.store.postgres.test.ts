@@ -2,9 +2,10 @@
 import {createHash, randomBytes, randomUUID} from 'node:crypto';
 import {PrismaPg} from '@prisma/adapter-pg';
 import {PrismaClient} from '@prisma/client';
-import {Pool} from 'pg';
+import type {Pool} from 'pg';
+import {createPrismaPool} from '../database/prisma-pool';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
-import {DATABASE_BINARY_PART_BYTES} from '../database/binary-payload';
+import {BinaryPayloadReadError,DATABASE_BINARY_PART_BYTES} from '../database/binary-payload';
 import {PrismaQueueStore} from './job-queue.store';
 
 const url = process.env.TOF_HUB_TEST_DATABASE_URL;
@@ -21,7 +22,7 @@ describe.skipIf(!url)('Queue payloads on a disposable PostgreSQL database', () =
 
   beforeAll(async () => {
     if (!/\/[a-z0-9_]+_test(?:\?|$)/.test(url!)) throw new Error('Use a dedicated *_test database');
-    pool = new Pool({connectionString: url, max: 2});
+    pool = createPrismaPool(url!, {max: 2});
     prisma = new PrismaClient({adapter: new PrismaPg(pool)});
     store = new PrismaQueueStore(prisma);
     expect(await store.active()).toEqual([]);
@@ -74,4 +75,29 @@ describe.skipIf(!url)('Queue payloads on a disposable PostgreSQL database', () =
     expect((await store.get(abandoned.id))?.state).toBe('failed');
     expect(await prisma.queueJobPayloadChunk.count({where: {jobId: abandoned.id}})).toBe(0);
   }, 60_000);
+
+  it.each([false,true])('streams retained bytes after the claim transaction, including legacy inline: %s',async legacy=>{
+    const capture=job(),payload=randomBytes(2*DATABASE_BINARY_PART_BYTES+17),recoveryVersion='stream-fixture';
+    if(legacy)await prisma.queueJob.create({data:{...capture,state:'queued',recoveryVersion,payload:new Uint8Array(payload)}});
+    else await store.insert({...capture,payload,recoveryVersion});
+    const current=await store.claim(new Date(),{workerId:'stream-worker',handlers:{'players-import':recoveryVersion},streamKinds:['players-import']});
+    expect(current?.payload.length).toBe(0);expect(current?.payloadSource?.size).toBe(payload.length);
+    for(let pass=0;pass<2;pass++) {
+      const actual=createHash('sha256');let count=0;
+      for await(const bytes of current!.payloadSource!.read()) {
+        expect(bytes.length).toBeLessThanOrEqual(DATABASE_BINARY_PART_BYTES);count++;actual.update(bytes);
+      }
+      expect(count).toBe(3);expect(actual.digest('hex')).toBe(hash(payload));
+    }
+    if(!legacy) {
+      const last=await prisma.queueJobPayloadChunk.delete({where:{jobId_part:{jobId:capture.id,part:2}}});
+      await expect((async()=>{for await(const _ of current!.payloadSource!.read()){/* exhaust */}})()).rejects.toBeInstanceOf(BinaryPayloadReadError);
+      expect(await store.retry(current!.lease!,0,'BinaryPayloadReadError')).toBe('queued');
+      expect(await prisma.queueJobPayloadChunk.count({where:{jobId:capture.id}})).toBe(2);
+      await prisma.queueJobPayloadChunk.create({data:last});
+      const next=await store.claim(new Date(),{workerId:'recovered',handlers:{'players-import':recoveryVersion},streamKinds:['players-import']});
+      await store.finish(capture.id,'complete',null,null,null,new Date(),next!.lease);
+    } else await store.finish(capture.id,'complete',null,null,null,new Date(),current!.lease);
+    expect(await prisma.queueJobPayloadChunk.count({where:{jobId:capture.id}})).toBe(0);
+  });
 });

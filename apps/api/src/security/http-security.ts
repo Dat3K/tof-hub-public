@@ -2,6 +2,8 @@ import {Catch,type ArgumentsHost,type ExceptionFilter,HttpException} from '@nest
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {SEALED_FILES} from '@tof-hub/contracts';
 import {AbuseService,UploadViolation} from './abuse.service';
+import {checkAdminKey} from './admin-key';
+import {MAX_IMPORT_CORE_BYTES} from '../players/import-core-contract';
 
 type Request=IncomingMessage&{ip?:string;originalUrl?:string};
 type Response=ServerResponse&{status:(code:number)=>Response;json:(value:unknown)=>void};
@@ -18,12 +20,20 @@ function reject(res:Response,status:number,code:string,message:string,retryAfter
 /** Installed before parsers: even invalid/chunked bodies must first pass admission. Memory is bounded. */
 export function securityMiddleware(abuse:AbuseService,now=Date.now) {
   const clients=new Map<string,{expires:number;read:number;write:number;expensive:number;active:number}>();
-  let active=0,large=0,nextSweep=0;
+  let active=0,large=0,coreActive=0,nextSweep=0;
   return async(req:Request,res:Response,next:Next)=>{
     // Express routes are case-insensitive by default; security classification must match that behavior.
     const time=now(),url=(req.originalUrl??req.url??'').toLowerCase(),mutation=write(req),isUpload=upload(req);
     // This POST only reads exact identities; retain POST body/origin checks, but use the read budget.
     const identityLookup=req.method==='POST'&&/^\/(?:api\/v1\/)?ranking\/player-names\/?(?:\?|$)/.test(url);
+    const computeSecret=process.env.RANKING_COMPUTE_SECRET;
+    const importSecret=process.env.IMPORT_CORE_SECRET;
+    const importCore=req.method==='POST'&&/^\/api\/v1\/internal\/import-core\/(?:state|commit)\/?(?:\?|$)/.test(url)
+      &&process.env.IMPORT_CORE_SERVER_ENABLED==='true'&&!!importSecret&&importSecret.length>=32
+      &&typeof req.headers['x-tof-import-key']==='string'&&checkAdminKey(req.headers['x-tof-import-key'],importSecret);
+    const computeRead=req.method==='POST'&&/^\/api\/v1\/internal\/(?:ranking-compute\/board|ranking-cache\/warm)\/?(?:\?|$)/.test(url)
+      &&(process.env.RANKING_COMPUTE_SERVER_ENABLED==='true'||process.env.RANKING_COMPUTE_ROLE==='gateway')&&!!computeSecret&&computeSecret.length>=32
+      &&typeof req.headers['x-tof-compute-key']==='string'&&checkAdminKey(req.headers['x-tof-compute-key'],computeSecret);
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','same-origin');
     if(url.length>4096)return reject(res,414,'REQUEST_LIMIT','Request URL is too long');
@@ -39,14 +49,17 @@ export function securityMiddleware(abuse:AbuseService,now=Date.now) {
       client={expires:time+60_000,read:0,write:0,expensive:0,active:0};clients.set(key,client);
     } else if(client.expires<=time)Object.assign(client,{expires:time+60_000,read:0,write:0,expensive:0});
     const expensive=/\/(export|analytics|rank|ranks)\/?(?:\?|$)/.test(url);
-    if((mutation&&!identityLookup?++client.write>20:++client.read>300)||(expensive&&++client.expensive>30))return reject(res,429,'RATE_LIMIT','Too many requests; wait a minute',(client.expires-time)/1000);
+    if((mutation&&!identityLookup&&!computeRead&&!importCore?++client.write>20:++client.read>(importCore?1200:300))||(expensive&&++client.expensive>30))return reject(res,429,'RATE_LIMIT','Too many requests; wait a minute',(client.expires-time)/1000);
     const isLarge=/\/ranking\/inspect\/?(?:\?|$)/.test(url)&&mutation;
-    if(active>=32||client.active>=8||(isLarge&&large>=2))return reject(res,503,'SERVER_BUSY','Too many concurrent requests',5);
+    // One raw Players body can be 64 MiB before durable queue insertion.
+    // Serialize those admissions independently of the streamed queue worker.
+    if(active>=32||client.active>=8||(isLarge&&large>=1)||(importCore&&coreActive>=2))return reject(res,503,'SERVER_BUSY','Too many concurrent requests',5);
     const contentType=String(req.headers['content-type']??'').split(';')[0]?.trim().toLowerCase();
     const hasBody=Number(req.headers['content-length']??0)>0||!!req.headers['transfer-encoding'];
     if(!mutation&&hasBody)return reject(res,400,'BODY_NOT_ALLOWED','Read requests cannot contain a body');
     let limit=64*1024;
-    if(isLarge)limit=SEALED_FILES.players.maxBytes;
+    if(importCore)limit=MAX_IMPORT_CORE_BYTES;
+    else if(isLarge)limit=SEALED_FILES.players.maxBytes;
     else if(/\/build\/import\/?(?:\?|$)/.test(url))limit=SEALED_FILES.build.maxBytes;
     else if(/\/wish\/import\/jobs\/?(?:\?|$)/.test(url))limit=SEALED_FILES.wish.maxBytes;
     else if(/\/build\/(profiles|import\/ranking)\/?(?:\?|$)/.test(url))limit=1024*1024;
@@ -57,14 +70,17 @@ export function securityMiddleware(abuse:AbuseService,now=Date.now) {
       if(req.headers['sec-fetch-site']==='cross-site')return reject(res,403,'CROSS_SITE_WRITE','Cross-site writes are not accepted');
       if(Number(req.headers['content-length']??0)>limit)return reject(res,413,'BODY_LIMIT','Request body exceeds the endpoint limit');
     }
-    active++;client.active++;if(isLarge)large++;
+    active++;client.active++;if(isLarge)large++;if(importCore)coreActive++;
     let released=false;
-    const release=()=>{if(!released) {released=true;active--;client!.active--;if(isLarge)large--;}};
+    const release=()=>{if(!released) {released=true;active--;client!.active--;if(isLarge)large--;if(importCore)coreActive--;}};
     res.once('finish',release);
     // Client disconnects must not release admission while database work is still running.
-    res.once('close',()=>{if(!released)setTimeout(release,30_000).unref();});
+    const rankingRead=/^\/api\/v1\/ranking\/(?:players|gear)\/?(?:\?|$)/.test(url);
+    const pioneer=rankingRead&&new URL(url,'http://localhost').searchParams.get('dataset')==='pioneer';
+    const requestBudget=computeRead||pioneer?195_000:importCore?65_000:rankingRead?Math.min(195_000,Math.max(30_000,Number(process.env.RANKING_READ_TIMEOUT_MS??15_000)+15_000)):30_000;
+    res.once('close',()=>{if(!released)setTimeout(release,requestBudget).unref();});
     // Destroy stalled sockets; do not leave a parsed request indefinitely occupying the admission pool.
-    req.setTimeout(30_000,()=>req.destroy());
+    req.setTimeout(requestBudget,()=>req.destroy());
     try {
       if(isUpload)await abuse.assertAllowed(requestIp(req));
       if(req.destroyed||res.destroyed) {release();return;}

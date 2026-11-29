@@ -18,7 +18,7 @@ async function bootstrap() {
   app.use((req: { method?: string; url?: string }, res: { statusCode: number; once: (name: string, fn: () => void) => void }, next: () => void) => {
     res.once('finish', () => {
       const route = (req.url ?? '').split('?')[0];
-      if (!route.startsWith('/api/v1/notifications') && res.statusCode >= 400) {
+      if (!route.startsWith('/api/v1/notifications') && !route.startsWith('/api/v1/internal/') && res.statusCode >= 400) {
         notifications.error('HTTP', `HTTP ${res.statusCode}`, { route: route.slice(0, 300), code: String(res.statusCode) }, res.statusCode < 500);
       }
     });
@@ -52,4 +52,9 @@ async function bootstrap() {
 }
 
 // eslint-disable-next-line no-console
-bootstrap().catch((err) => console.error(err));
+bootstrap().catch((err) => {
+  console.error(err);
+  // A failed Nest bootstrap can leave database/timer handles alive without an
+  // HTTP listener. Exit so the configured container restart policy can recover.
+  process.exit(1);
+});

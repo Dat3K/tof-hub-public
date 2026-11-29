@@ -15,6 +15,10 @@ import type { WishBannerEntity, WishRecordEntity } from './entities/wish.entitie
 import {decryptEnvelope,IMPORT_KEY_ID,importPublicKeyInfo,loadImportKey,sealedEnvelopeSchema} from '../import/sealed-envelope';
 import {NotificationsService} from '../notifications/notifications.service';
 import { outdatedCaptureApp } from '../import/capture-import-policy';
+import type {PrismaClient} from '@prisma/client';
+import {PRISMA} from '../database/database.module';
+import {PostgresWishRepository} from './adapters/postgres-wish-repository';
+import type {WishProfileEntity} from './entities/wish.entities';
 
 const MAX_PLAINTEXT_BYTES = 8 * 1024 * 1024;
 
@@ -87,6 +91,7 @@ export class WishImportService {
     private readonly access: WishAccessService,
     @Optional() @Inject(JobQueueService) queue: JobQueueService | null = null,
     @Optional() @Inject(NotificationsService) private readonly notifications: NotificationsService | null = null,
+    @Optional() @Inject(PRISMA) private readonly prisma:PrismaClient|null=null,
   ) {
     this.queue = queue ?? new JobQueueService();
     this.queue.register('wish-import', (payload, { ip }) => this.process(payload, ip));
@@ -191,8 +196,10 @@ export class WishImportService {
         owner => this.notifications?.acceptedImport('wish', envelope, owner) ?? Promise.resolve());
       // The updater IP gains read access; the first grant also mints the
       // device token returned once in the job result.
-      const accessToken = this.access.grantImporterAccess(result.profileId, normalizeIp(ip));
-      if (accessToken) result.accessToken = accessToken;
+      if(!this.prisma) {
+        const accessToken = await this.access.grantImporterAccess(result.profileId, normalizeIp(ip));
+        if (accessToken) result.accessToken = accessToken;
+      }
       return result;
     } catch (error) {
       if (error instanceof UploadViolation || error instanceof ForbiddenException || error instanceof BadRequestException || error instanceof ConflictException) throw error;
@@ -339,7 +346,7 @@ export class WishImportService {
   private async importPayload(payload: WishImportV2Payload,ip:string,tokens:readonly string[],beforeSave?:(owner:{uid:string;nickname:string|null})=>Promise<void>): Promise<ImportResult> {
     const uid = payload.account.uid;
     const oldProfile = await this.repository.getImportedProfileByUid(uid);
-    if(oldProfile&&(!this.access.hasGrants(oldProfile.id)||(!this.access.checkAccess(oldProfile.id,{ip})&&!tokens.some(token=>this.access.checkToken(oldProfile.id,token))))) {
+    if(oldProfile&&(!await this.access.hasGrants(oldProfile.id)||(!await this.access.checkAccess(oldProfile.id,{ip})&&!await this.access.checkAnyToken(oldProfile.id,tokens)))) {
       throw new ForbiddenException({code:'WISH_ACCESS_REQUIRED',message:'Use a device token or the original importing network to update this history'});
     }
     if (oldProfile && (oldProfile.server !== payload.account.server_id || oldProfile.region !== payload.account.region)) {
@@ -473,18 +480,26 @@ export class WishImportService {
     }
     await beforeSave?.({uid,nickname:payload.account.nickname??oldProfile?.name??null});
     const now = new Date().toISOString();
-    await this.repository.saveProfile({
+    const profile:WishProfileEntity={
       id: profileId, uid, name: payload.account.nickname ?? oldProfile?.name ?? `UID ${uid}`,
       avatarId: payload.account.avatar_id ?? oldProfile?.avatarId, avatarFrameId: payload.account.avatar_frame_id ?? oldProfile?.avatarFrameId,
       isDefault: false, isDemo: false, pitySnapshots: snapshots, region: payload.account.region,
       server: payload.account.server_id, createdAt: oldProfile?.createdAt ?? now, updatedAt: now,
-    });
+    };
+    // A first imported profile and its access grant must commit together. A
+    // crash before later pull batches can then retry with the original IP.
+    const accessToken=this.prisma?await this.prisma.$transaction(async tx=>{
+      await new PostgresWishRepository(tx).saveProfile(profile);
+      return this.access.scoped(tx).grantImporterAccess(profileId,normalizeIp(ip));
+    },{timeout:15_000,maxWait:5_000}):null;
+    if(!this.prisma)await this.repository.saveProfile(profile);
     for (const banner of banners.values()) await this.repository.saveBanner(banner);
     const inserted = await this.repository.insertWishRecords(records);
     await this.repository.updateWishRecordDerived(merged);
     const finalNickname = payload.account.nickname ?? oldProfile?.name ?? null;
     return {
       profileId,
+      ...(accessToken?{accessToken}:{}),
       inserted,
       duplicates: payload.batches.reduce((sum, batch) => sum + batch.pulls.length, 0) - inserted,
       unresolved,

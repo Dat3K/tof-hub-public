@@ -77,7 +77,9 @@ describe.skipIf(!url)('player store on Postgres',()=>{
     const fingerprint=randomUUID();
     expect(await ensureCurrentPlayerScores(prisma,pool,catalog,fingerprint,{pauseMs:0})).toEqual({rescored:true,players:1,gear:13});
     expect(await prisma.gearScore.findMany({select,orderBy})).toEqual(before);
-    expect(await prisma.scoringRevision.findUnique({where:{id:'ranking:players'}})).toMatchObject({fingerprint:'1002'});
+    const published=(await prisma.scoringRevision.findUniqueOrThrow({where:{id:'ranking:players'}})).fingerprint;
+    expect(BigInt(published)).toBeGreaterThan(1000n);
     expect((await ensureCurrentPlayerScores(prisma,pool,catalog,fingerprint)).rescored).toBe(false);
+    expect((await prisma.scoringRevision.findUniqueOrThrow({where:{id:'ranking:players'}})).fingerprint).toBe(published);
   },30_000);
 });

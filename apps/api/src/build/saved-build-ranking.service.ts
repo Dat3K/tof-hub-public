@@ -5,6 +5,7 @@ import {scoreBuildForTrack,scoreCurrentGearForTrack} from '@tof-hub/game-domain'
 import {z} from 'zod';
 import {PRISMA} from '../database/database.module';
 import {RankingService} from '../ranking/ranking.service';
+import {RankingCacheService} from '../ranking/cache/ranking-cache.service';
 import {BuildProfilesService} from './build-profiles.service';
 import {captureGearSnapshot} from '../players/capture-snapshot';
 import {loadScoringCatalog} from '../players/scoring-catalog';
@@ -18,15 +19,16 @@ export class SavedBuildRankingService {
   private cache=new Map<string,{expires:number;value:Promise<EquippedBuildRanking>}>();
   private revision:{expires:number;value:Promise<string>}|null=null;
   constructor(private readonly profiles:BuildProfilesService,private readonly ranking:RankingService,
+    @Inject(RankingCacheService) private readonly rankingCache:RankingCacheService,
     @Optional() @Inject(PRISMA) private readonly prisma:PrismaClient|null=null) {}
 
   /** Hour-long result cache; detect imports, rescoring, removals and visibility changes within a minute. */
   private boardRevision():Promise<string> {
     if(this.revision&&this.revision.expires>Date.now())return this.revision.value;
-    const value=Promise.all([
-      this.prisma!.playerScore.aggregate({_max:{updatedAt:true},_count:true}),
-      this.prisma!.player.aggregate({_max:{updatedAt:true},_count:true}),
-    ]).then(rows=>JSON.stringify(rows)).catch(error=>{this.revision=null;throw error;});
+    const value=this.rankingCache.getRevision().catch(error=>{
+      if(this.revision?.value===value)this.revision=null;
+      throw error;
+    });
     this.revision={expires:Date.now()+MINUTE,value};
     return value;
   }

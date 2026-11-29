@@ -10,6 +10,8 @@ import {gearTopView} from '../gear-view';
 import {legacyBuildGear} from '../../import/capture-import-policy';
 import {RankingCacheService} from '../cache/ranking-cache.service';
 import {setImmediate as yieldToRequests} from 'node:timers/promises';
+import {withJobUnit,type JobUnit} from '../../database/job-unit';
+import {LocalRankingReadService} from '../projection/local-ranking-read.service';
 
 const LIVE_GEAR_PAGE_SIZE=256;
 const LIVE_REGIONS=ServerRegionCodeSchema.options.filter(region=>!UNRANKED_REGION_CODES.includes(region));
@@ -22,8 +24,14 @@ const selectedBuild=({value,slots}:ReturnType<typeof scoreBuildForTrack<PioneerP
 
 @Injectable()
 export class PioneerService {
+  private computeRevision:string|null=null;
+  async uncached(board:'players'|'gear',query:RankingQuery,revision:string) {
+    if(this.computeRevision!==revision){this.invalidateGlobal();this.computeRevision=revision;}
+    return board==='gear'?this.gear(query):this.computePlayers(query);
+  }
   constructor(@Optional() @Inject(PRISMA) private readonly prisma:PrismaClient|null=null,
-    @Optional() @Inject(RankingCacheService) private readonly cache:RankingCacheService|null=null) {}
+    @Optional() @Inject(RankingCacheService) private readonly cache:RankingCacheService|null=null,
+    @Optional() @Inject(LocalRankingReadService) private readonly localRead:LocalRankingReadService|null=null) {}
   private boardRevision: string | null = null;
   private readonly globalCache=new Map<BuildRVRole,{at:number;builds:LiveBuilds}>();
   private readonly globalFlights=new Map<BuildRVRole,Promise<LiveBuilds>>();
@@ -34,14 +42,14 @@ export class PioneerService {
     const rows=await client.$queryRaw<{id:string;fingerprint:string;piece:PioneerPiece['piece'];provenance:unknown;observed_at:Date}[]>(Prisma.sql`SELECT * FROM pioneer_gear ORDER BY observed_at,id`);
     return rows.map(row=>({id:row.id,fingerprint:row.fingerprint,piece:row.piece,provenance:row.provenance,observedAt:row.observed_at.toISOString()}));
   }
-  async store(snapshot:PlayerSnapshot,provenance:PioneerProvenance) {
+  async store(snapshot:PlayerSnapshot,provenance:PioneerProvenance,jobUnit?:JobUnit) {
     const legacy=provenance.scan.distribution==='global-pioneer'&&provenance.legacyBuild
       &&legacyBuildGear({capture:{scan:provenance.scan,...provenance.legacyBuild}});
     if(!isPioneerCapture(provenance.scan)&&!legacy)throw new Error('Only Global Pioneer scans can enter Pioneer');
     const catalog=loadScoringCatalog(),prisma=this.prisma;
     if(!prisma||!catalog)throw new ServiceUnavailableException('Pioneer storage is not configured');
     const incoming=pioneerObservations(PlayerSnapshotSchema.parse(snapshot),provenance);
-    const result=await prisma.$transaction(async tx=>{
+    const result=await prisma.$transaction(tx=>withJobUnit(tx,jobUnit,async()=>{
       // Serializes competing imports across workers, including the first upload into an empty pool.
       await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(724019031)`);
       const existing=await this.pieces(tx),retained=retainPioneer(existing,incoming,catalog);
@@ -54,7 +62,7 @@ export class PioneerService {
       await tx.$executeRaw(Prisma.sql`INSERT INTO scoring_revisions(id,fingerprint,updated_at) VALUES ('ranking:pioneer','1',NOW())
         ON CONFLICT(id) DO UPDATE SET fingerprint=(scoring_revisions.fingerprint::bigint+1)::text,updated_at=NOW()`);
       return {duplicate:added===0,gearStored:added};
-    },{timeout:60_000,maxWait:60_000});
+    }),{timeout:60_000,maxWait:60_000});
     return result;
   }
   private async globalBuilds(role:BuildRVRole,catalog:ScoringCatalog):Promise<LiveBuilds> {
@@ -76,7 +84,7 @@ export class PioneerService {
   private readGlobalBuilds(role:BuildRVRole,catalog:ScoringCatalog):Promise<LiveBuilds> {
     const tracks=roleTracks(role,catalog.tracks).map(track=>[track.join('-'),
       createBuildTrackAccumulator<PioneerPiece,string|null>(item=>item.piece.slot,item=>pioneerInput(item.piece,catalog),track,catalog.reference,role)] as const);
-    return this.prisma!.$transaction(async tx=>{
+    const scan=async(tx:Prisma.TransactionClient)=>{
       let after:string|undefined;
       for(;;) {
         const rows=await tx.gearItem.findMany({
@@ -99,7 +107,11 @@ export class PioneerService {
       const scopes=new Map([null,...LIVE_REGIONS].map(scope=>[scope,
         new Map(tracks.map(([key,track])=>[key,selectedBuild(track.result(scope))]))]));
       return {scopes,hasGear:after!==undefined};
-    },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:180_000});
+    };
+    // Global/regional comparisons scan public materialized gear on this node.
+    // Private Pioneer evidence and all writes continue to use authoritative Core.
+    return this.localRead?.enabled?this.localRead.snapshot(scan,{timeoutMs:180_000})
+      :this.prisma!.$transaction(scan,{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:180_000});
   }
   private view(item:PioneerPiece,source:string):GearTopEntry['gear'] {
     const piece=item.piece;

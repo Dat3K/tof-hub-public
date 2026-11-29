@@ -6,6 +6,16 @@ vi.mock('../../players/scoring-catalog',()=>({loadScoringCatalog:()=>({allowedSt
 
 const query:RankingQuery={track:'all',role:'dps',limit:100};
 describe('Ranking cache consistency and bounded snapshots',()=>{
+  it('uses distinct keys only for configured complete pages',()=>{
+    vi.stubEnv('RANKING_CACHE_MAX_PAGES','2');
+    try {
+      const instance=new RankingCacheService();
+      expect(instance.isWhitelisted({...query,offset:100})).toBe(true);
+      expect(instance.isWhitelisted({...query,offset:50})).toBe(false);
+      expect(instance.isWhitelisted({...query,offset:200})).toBe(false);
+      expect(instance.buildCacheKey({...query,offset:100},'1')).not.toBe(instance.buildCacheKey(query,'1'));
+    } finally {vi.unstubAllEnvs();}
+  });
   let revision:string, cache:RankingCacheService;
   let values:Map<string,string>;
   let redis:ReturnType<typeof makeRedis>;
@@ -53,6 +63,11 @@ describe('Ranking cache consistency and bounded snapshots',()=>{
     await cache.getOrCompute(query,async()=>({available:false,entries:[]}));
     expect(redis.set).not.toHaveBeenCalled();
     await expect(cache.getOrCompute(query,async()=>{throw new Error('database failed');})).rejects.toThrow('database failed');
+    expect(redis.set).not.toHaveBeenCalled();
+  });
+  it('does not publish a snapshot under a revision that changed during computation',async()=>{
+    const result={available:true,entries:[],total:2};
+    expect(await cache.getOrCompute(query,async()=>{revision='3';return result;})).toEqual(result);
     expect(redis.set).not.toHaveBeenCalled();
   });
   it('can force refresh a cached board without changing the durable revision',async()=>{

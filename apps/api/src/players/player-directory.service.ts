@@ -3,6 +3,7 @@ import {Prisma,type PrismaClient} from '@prisma/client';
 import {PLAYER_DIRECTORY_ACCOUNT_STAT_KEYS,type PlayerDirectoryEntry,type PlayerDirectoryQuery,type PlayerDirectoryResponse} from '@tof-hub/contracts';
 import {PRISMA} from '../database/database.module';
 import {playerSearchSql} from './player-search';
+import {LocalRankingReadService} from '../ranking/projection/local-ranking-read.service';
 
 /** Explicitly public counters are projected as decimal strings. Missing/invalid values are never treated as zero. */
 function counter(key:'buyGemCount'|'totalRecharge'|'totalRechargeValue'):Prisma.Sql {
@@ -61,27 +62,31 @@ export function playerDirectoryPageSql(query:PlayerDirectoryQuery,where:Prisma.S
 
 @Injectable()
 export class PlayerDirectoryService {
-  constructor(@Optional() @Inject(PRISMA) private readonly prisma:PrismaClient|null=null) {}
+  constructor(@Optional() @Inject(PRISMA) private readonly prisma:PrismaClient|null=null,
+    @Optional() @Inject(LocalRankingReadService) private readonly localRead:LocalRankingReadService|null=null) {}
 
   async list(query:PlayerDirectoryQuery):Promise<PlayerDirectoryResponse> {
     const empty={available:false,entries:[],total:0,filtered:0,offset:query.offset,limit:query.limit};
     if(!this.prisma)return empty;
-    const conditions=[Prisma.sql`p.hidden=false`];
-    if(query.region)conditions.push(Prisma.sql`p.region=${query.region}`);
-    if(query.server)conditions.push(Prisma.sql`p.server_id=${query.server}`);
-    if(query.q)conditions.push(playerSearchSql(query.q));
-    if(query.verified==='1')conditions.push(Prisma.sql`p.self_capture_at IS NOT NULL`);
-    if(query.known==='1')conditions.push(Prisma.sql`(${packs} IS NOT NULL OR ${recharge} IS NOT NULL OR ${rechargeValue} IS NOT NULL OR
-      (p.account_stats IS NOT NULL AND p.account_stats <> '{}'::jsonb))`);
-    const where=Prisma.join(conditions,' AND ');
-    const [rows,counts,total]=await Promise.all([
-      this.prisma.$queryRaw<Row[]>(playerDirectoryPageSql(query,where)),
-      this.prisma.$queryRaw<{count:bigint}[]>(Prisma.sql`SELECT COUNT(*) AS count FROM players p WHERE ${where}`),
-      this.prisma.player.count({where:{hidden:false}}),
-    ]);
-    return {available:true,entries:rows.map(row=>({...row,accountStats:publicAccountStats(row.accountStats),
-      lastSeenAt:row.lastSeenAt.toISOString(),firstSeenAt:row.firstSeenAt.toISOString(),
-      accountStatsAt:row.accountStatsAt?.toISOString()??null,maxCombatScoreAt:row.maxCombatScoreAt?.toISOString()??null})),total,
-      filtered:Number(counts[0]?.count??0),offset:query.offset,limit:query.limit};
+    const read=async(prisma:Prisma.TransactionClient):Promise<PlayerDirectoryResponse>=>{
+      const conditions=[Prisma.sql`p.hidden=false`];
+      if(query.region)conditions.push(Prisma.sql`p.region=${query.region}`);
+      if(query.server)conditions.push(Prisma.sql`p.server_id=${query.server}`);
+      if(query.q)conditions.push(playerSearchSql(query.q));
+      if(query.verified==='1')conditions.push(Prisma.sql`p.self_capture_at IS NOT NULL`);
+      if(query.known==='1')conditions.push(Prisma.sql`(${packs} IS NOT NULL OR ${recharge} IS NOT NULL OR ${rechargeValue} IS NOT NULL OR
+        (p.account_stats IS NOT NULL AND p.account_stats <> '{}'::jsonb))`);
+      const where=Prisma.join(conditions,' AND ');
+      const [rows,counts,total]=await Promise.all([
+        prisma.$queryRaw<Row[]>(playerDirectoryPageSql(query,where)),
+        prisma.$queryRaw<{count:bigint}[]>(Prisma.sql`SELECT COUNT(*) AS count FROM players p WHERE ${where}`),
+        prisma.player.count({where:{hidden:false}}),
+      ]);
+      return {available:true,entries:rows.map(row=>({...row,accountStats:publicAccountStats(row.accountStats),
+        lastSeenAt:row.lastSeenAt.toISOString(),firstSeenAt:row.firstSeenAt.toISOString(),
+        accountStatsAt:row.accountStatsAt?.toISOString()??null,maxCombatScoreAt:row.maxCombatScoreAt?.toISOString()??null})),total,
+        filtered:Number(counts[0]?.count??0),offset:query.offset,limit:query.limit};
+    };
+    return this.localRead?.enabled?this.localRead.snapshot(read):read(this.prisma);
   }
 }

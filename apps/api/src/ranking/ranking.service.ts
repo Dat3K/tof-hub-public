@@ -4,9 +4,16 @@ import {PRISMA} from '../database/database.module';
 import {ServerRegionCodeSchema,type TestServerParticipation} from '@tof-hub/contracts';
 import {TestAccountsService} from '../players/test-accounts.service';
 import {playerSearch} from '../players/player-search';
+import {compareGearOrder} from '../players/gear-observation';
 import {bestTrackId} from './best-tracks';
 import {PioneerService} from './pioneer/pioneer.service';
 import {gearTopView as gearView} from './gear-view';
+import {LocalRankingReadService} from './projection/local-ranking-read.service';
+import {knownGearBaseSql,localGearAbove,localGearPage,localGearRanks} from './projection/local-gear-query';
+import {localPlayerAbove,localPlayerPage,localPlayerRanks} from './projection/local-player-query';
+import {COMPUTE_PROTOCOL,computeVersionKey,snapshotAtLeast,type ComputeVersion,type ComputeResponse} from './compute/compute-contract';
+import {ServiceUnavailableException} from '@nestjs/common';
+import {RankingGatewayService} from './compute/ranking-gateway.service';
 
 /** Element tracks: mono or duo; each duo stat kind inherits its highest complete-set native total. */
 const TRACK=/^(all|(Frost|Volt|Flame|Physical|Altered)(-(Frost|Volt|Flame|Physical|Altered))?)$/;
@@ -106,6 +113,46 @@ import {RankingCacheService} from './cache/ranking-cache.service';
  */
 @Injectable()
 export class RankingService {
+  private localSnapshot=false;
+  /** Private read-only compute path: never re-enters public cache, remote provider or imports. */
+  async computeVersion():Promise<ComputeVersion> {
+    if(!this.localRead?.enabled)throw new ServiceUnavailableException('Local projection is required');
+    const meta=await this.computeCoreVersion();
+    return this.localRead.versionedSnapshot(async(_tx,version)=>{
+      if(version.updating&&(meta.servingConsumer!==version.consumer||meta.servingGeneration!==version.generation))throw new ServiceUnavailableException('Local ranking is catching up');
+      return {...version,pioneerRevision:meta.pioneerRevision,completionRevision:meta.completionRevision};
+    },{allowUpdating:true});
+  }
+  private async computeCoreVersion() {
+    const [row]=this.core?await this.core.$queryRaw<{pioneerRevision:string;completionRevision:string;servingConsumer:string;servingGeneration:string}[]>`
+      SELECT coalesce(r.fingerprint,'0') AS "pioneerRevision",coalesce(c.fingerprint,'0') AS "completionRevision",
+      s.consumer_id AS "servingConsumer",p.generation_id::text AS "servingGeneration" FROM projection_serving_state s
+      JOIN core_projection_publications p ON p.consumer_id=s.consumer_id
+      LEFT JOIN scoring_revisions r ON r.id='ranking:pioneer' LEFT JOIN scoring_revisions c ON c.id='ranking:completed-jobs' WHERE s.singleton`:[];
+    return row??{pioneerRevision:'0',completionRevision:'0',servingConsumer:'',servingGeneration:''};
+  }
+  async computeBoard(board:'players'|'gear',query:RankingQuery,expected:ComputeVersion,deadline=Date.now()+15_000):Promise<ComputeResponse> {
+    if(!this.localRead?.enabled)throw new BadRequestException('Local projection is required');
+    if(query.dataset==='pioneer') {
+      const version=await this.computeVersion();
+      if(!this.pioneer||!snapshotAtLeast(expected,version))throw new ServiceUnavailableException('Compute snapshot changed');
+      const result=await this.pioneer.uncached(board,query,computeVersionKey(version));
+      if(computeVersionKey(await this.computeVersion())!==computeVersionKey(version)||Date.now()>=deadline)throw new ServiceUnavailableException('Compute snapshot changed');
+      return {protocol:COMPUTE_PROTOCOL,board,version,result:{...result,updating:version.updating}} as ComputeResponse;
+    }
+    // Core completion is observed BEFORE opening the local SQL snapshot. A job
+    // cannot be declared included by reading its completion after an older snapshot.
+    const meta=await this.computeCoreVersion();
+    return this.localRead.versionedSnapshot(async(tx,baseVersion)=>{
+      if(baseVersion.updating&&(meta.servingConsumer!==baseVersion.consumer||meta.servingGeneration!==baseVersion.generation))throw new ServiceUnavailableException('Local ranking is catching up');
+      const version={...baseVersion,pioneerRevision:meta.pioneerRevision,completionRevision:meta.completionRevision};
+      if(!snapshotAtLeast(expected,version))throw new ServiceUnavailableException({code:'COMPUTE_VERSION_CHANGED',message:'Compute snapshot changed'});
+      const scoped=new RankingService(tx as PrismaClient,this.pioneer,this.testAccounts);
+      scoped.localSnapshot=true;
+      if(board==='players')return {protocol:COMPUTE_PROTOCOL,board,version,result:{...await scoped.computePlayers(query),updating:version.updating}};
+      return {protocol:COMPUTE_PROTOCOL,board,version,result:{...await scoped.computeGear(query),updating:version.updating}};
+    },{timeoutMs:Math.max(100,Math.min(180_000,deadline-Date.now())),allowUpdating:true});
+  }
   /** Indexed role_id/UID lookup; hidden profiles and unrelated names never leave the store. */
   async currentPlayerNames(identifiers: string[], uids: string[] = []) {
     if (!this.prisma) return {available: false, entries: []};
@@ -116,22 +163,34 @@ export class RankingService {
       const identity: Prisma.PlayerWhereInput = playerUids.length
         ? {roleId: {not: null}, OR: [...(roleIds.length ? [{roleId: {in: roleIds}}] : []), {uid: {in: playerUids}}]}
         : {roleId: {in: roleIds}};
-      const players = await this.prisma!.player.findMany({
+      const players = await this.snapshot(ranking=>ranking.prisma!.player.findMany({
         where: {...identity, hidden: false},
         select: {roleId: true, uid: true, nickname: true, lastSeenAt: true},
-      });
+      }));
       return {available: true, entries: players.map(player => ({identifier: player.roleId!, uid: player.uid, nickname: player.nickname ?? '', observedAt: player.lastSeenAt.toISOString()}))};
     };
     return this.cache ? this.cache.getPlayerIdentities(ids, publicIds, compute) : compute(ids, publicIds);
   }
-  constructor(@Optional() @Inject(PRISMA) private readonly prisma:PrismaClient|null=null,@Optional() @Inject(PioneerService) private readonly pioneer:PioneerService|null=null,
+  private get prisma(){return this.localRead?.prisma??this.core;}
+  constructor(@Optional() @Inject(PRISMA) private readonly core:PrismaClient|null=null,@Optional() @Inject(PioneerService) private readonly pioneer:PioneerService|null=null,
     @Optional() @Inject(TestAccountsService) private readonly testAccounts:TestAccountsService|null=null,
-    @Optional() @Inject(RankingCacheService) private readonly cache:RankingCacheService|null=null) {}
+    @Optional() @Inject(RankingCacheService) private readonly cache:RankingCacheService|null=null,
+    @Optional() @Inject(LocalRankingReadService) private readonly localRead:LocalRankingReadService|null=null,
+    @Optional() @Inject(RankingGatewayService) private readonly gateway:RankingGatewayService|null=null) {}
+
+  /** Counts, membership and places must see the same generation/source snapshot. */
+  private snapshot<T>(work:(ranking:RankingService)=>Promise<T>):Promise<T> {
+    return this.localRead?.enabled?this.localRead.snapshot(tx=>{
+      const scoped=new RankingService(tx as PrismaClient,this.pioneer,this.testAccounts);
+      scoped.localSnapshot=true;
+      return work(scoped);
+    }):work(this);
+  }
 
   /** Player verification records an own profile import; individual gear still requires its own known originals. */
   private async verifiedIds(board:'gear'|'players',query:RankingQuery):Promise<string[]> {
     const track=trackFilter(query.track,query.role).track;
-    const known=Prisma.sql`(g.source='self' AND jsonb_path_exists(g.stats_before_titan, '$[*] ? (@ != null)'))`;
+    const known=knownGearBaseSql;
     const rows=board==='gear'
       ?await this.prisma!.$queryRaw<{id:string}[]>(Prisma.sql`SELECT s.gear_item_id AS id FROM gear_scores s
         JOIN gear_items g ON g.id=s.gear_item_id WHERE s.track=${track} AND ${known}`)
@@ -155,6 +214,8 @@ export class RankingService {
     if(!ids.length)return {};
     const gear=board==='gear',table=gear?Prisma.sql`gear_scores`:Prisma.sql`player_scores`,id=gear?Prisma.sql`s.gear_item_id`:Prisma.sql`s.player_id`;
     const {track}=trackFilter(query.track,query.role);
+    if(gear&&this.localSnapshot)return localGearRanks(this.prisma!,query,track,ids,perSlot);
+    if(!gear&&this.localSnapshot)return localPlayerRanks(this.prisma!,query,track,ids);
     const region=query.region&&query.places!=='global'?query.region:null;
     const regionFilter=region?Prisma.sql`AND s.region=${region}`:Prisma.empty;
     const uniqueIds=[...new Set(ids)].sort();
@@ -193,10 +254,12 @@ export class RankingService {
     const base:Prisma.PlayerScoreWhereInput={...trackFilter(track,role),playerId:{not:playerId},player:{hidden:false},gearIds:{isEmpty:false}};
     const tie={playerId:{lt:playerId}};
     // Preserve owner exclusion when the final tie clause compares player ids.
-    const [global,regional]=await prisma.$transaction(async tx=>{
+    const work=async(tx:Prisma.TransactionClient)=>{
       const rank=(scope:Prisma.PlayerScoreWhereInput)=>this.rank(where=>tx.playerScore.count({where}),scope,row,tie);
       return Promise.all([rank(base),region?rank({...base,region}):Promise.resolve(null)]);
-    },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
+    };
+    const [global,regional]=this.localRead?.enabled?await this.localRead.snapshot(work)
+      :await prisma.$transaction(work,{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
     return {available:true as const,global,region:region&&regional?{code:region,rank:regional}:null};
   }
 
@@ -205,16 +268,18 @@ export class RankingService {
    * page only; later pages skip the count. Unsearched ranks are positions on the board (offset + index).
    */
   async gear(query:RankingQuery,options:{refresh?:boolean}={}):Promise<{available:boolean;entries:GearTopEntry[];total?:number;overall?:number;databaseEmpty?:boolean}> {
+    const distributed=await this.gateway?.read<GearTopEntry>('gear',query,version=>this.computeBoard('gear',query,version,Date.now()+(query.dataset?180_000:60_000)));
+    if(distributed)return distributed;
     if(query.dataset==='pioneer')return this.pioneer?.gear(query)??{available:false,entries:[]};
     return this.cache
-      ? this.cache.getOrCompute(query,()=>this.computeGear(query),{...options,board:'gear'})
-      : this.computeGear(query);
+      ? this.cache.getOrCompute(query,()=>this.snapshot(ranking=>ranking.computeGear(query)),{...options,board:'gear'})
+      : this.snapshot(ranking=>ranking.computeGear(query));
   }
 
-  private async computeGear(query:RankingQuery):Promise<{available:boolean;entries:GearTopEntry[];total?:number;overall?:number;databaseEmpty?:boolean}> {
-    const prisma=this.prisma;
-    if(!prisma)return {available:false,entries:[]};
+  private async readGearPage(query:RankingQuery) {
+    const prisma=this.prisma!;
     const offset=query.offset??0;
+    if(this.localSnapshot)return localGearPage(prisma,query,trackFilter(query.track,query.role).track,trackFilter('all',query.role).track);
     const base={...trackFilter(query.track,query.role),...(query.slot?{slot:query.slot}:{}),...(query.region?{region:query.region}:{}),gear:{player:{hidden:false}}};
     const verified=query.verified?{gearItemId:{in:await this.verifiedIds('gear',query)}}:{};
     const search=query.q?{OR:[{gear:{player:playerSearch(query.q)}},...(query.slots?[{slot:{in:query.slots}}]:[])]}:{};
@@ -223,6 +288,14 @@ export class RankingService {
     const [rows,total,overall]=await Promise.all([prisma.gearScore.findMany({where:{...base,...search,...verified},orderBy:[...(query.sort==='aug'||query.sort==='aug-asc'?[{gear:{augmentCount:{sort:query.sort==='aug'?'desc' as const:'asc' as const,nulls:'last' as const}}}]:[]),...(query.sort==='name-asc'||query.sort==='name-desc'?[{gear:{player:{nickname:query.sort==='name-asc'?'asc' as const:'desc' as const}}}]:[]),{score:query.sort==='grv-asc'?'asc':'desc'},{maxScore:query.sort==='grv-asc'?'asc':'desc'},{gearItemId:query.sort==='grv-asc'?'desc':'asc'}],skip:offset,take:query.limit,
       include:{gear:{include:{player:true}}}}),count,
       offset?Promise.resolve(undefined):sameCount?count:prisma.gearScore.count({where:{...trackFilter('all',query.role),gear:{player:{hidden:false}}}})]);
+    return {rows,total,overall};
+  }
+
+  private async computeGear(query:RankingQuery):Promise<{available:boolean;entries:GearTopEntry[];total?:number;overall?:number;databaseEmpty?:boolean}> {
+    const prisma=this.prisma;
+    if(!prisma)return {available:false,entries:[]};
+    const offset=query.offset??0;
+    const {rows,total,overall}=await this.readGearPage(query);
     // Every piece that ranks on some board of this role (its "all elements" row), whatever the region, slot and search:
     // with every filter on All both numbers are equal. Pieces with nothing for the role (e.g. only HP and resistances
     // for DPS) are not counted here (2026-10-08).
@@ -243,8 +316,11 @@ export class RankingService {
       const result=board==='gear'?await this.pioneer?.gear({...query,offset:0,limit:100}):await this.pioneer?.players({...query,offset:0,limit:100});
       return result?.available?{available:true,rank:1+result.entries.filter(row=>row.score>score).length}:{available:false};
     }
+    if(this.localRead?.enabled)return this.snapshot(ranking=>ranking.boardRank(board,query,score));
     const prisma=this.prisma;
     if(!prisma)return {available:false};
+    if(board==='gear'&&this.localSnapshot)return {available:true,rank:1+await localGearAbove(prisma,query,trackFilter(query.track,query.role).track,score)};
+    if(board==='players'&&this.localSnapshot)return {available:true,rank:1+await localPlayerAbove(prisma,query,trackFilter(query.track,query.role).track,score)};
     const filters={...trackFilter(query.track,query.role),...(query.region&&query.places!=='global'?{region:query.region}:{}),score:{gt:score}};
     const above=board==='gear'
       ?await prisma.gearScore.count({where:{...filters,...(query.slot?{slot:query.slot}:{}),gear:{player:{hidden:false}}}})
@@ -264,23 +340,23 @@ export class RankingService {
     }
     const prisma=this.prisma;
     if(!prisma)return {available:false};
-    return {available:true,ranks:await this.storedRanks('gear',query,ids,true)};
+    return {available:true,ranks:await this.snapshot(ranking=>ranking.storedRanks('gear',query,ids,true))};
   }
 
   /** One page of a player board; `total` as for gear (first page only). */
   async players(query:RankingQuery, options: {refresh?: boolean} = {}):Promise<{available:boolean;entries:PlayerTopEntry[];total?:number;overall?:number;databaseEmpty?:boolean}> {
+    const distributed=await this.gateway?.read<PlayerTopEntry>('players',query,version=>this.computeBoard('players',query,version,Date.now()+(query.dataset?180_000:60_000)));
+    if(distributed)return distributed;
     if(query.dataset==='pioneer')return this.pioneer?.players(query,options)??{available:false,entries:[]};
     if(this.cache) {
-      return this.cache.getOrCompute(query,()=>this.computePlayers(query),options);
+      return this.cache.getOrCompute(query,()=>this.snapshot(ranking=>ranking.computePlayers(query)),options);
     }
-    return this.computePlayers(query);
+    return this.snapshot(ranking=>ranking.computePlayers(query));
   }
 
-  private async computePlayers(query:RankingQuery):Promise<{available:boolean;entries:PlayerTopEntry[];total?:number;overall?:number;databaseEmpty?:boolean}> {
-    if(query.dataset==='pioneer')return this.pioneer?.players(query)??{available:false,entries:[]};
-    const prisma=this.prisma;
-    if(!prisma)return {available:false,entries:[]};
-    const offset=query.offset??0;
+  private async readPlayerPage(query:RankingQuery) {
+    const prisma=this.prisma!,offset=query.offset??0;
+    if(this.localSnapshot)return localPlayerPage(prisma,query,trackFilter(query.track,query.role).track);
     // A score row without any piece behind it (a player whose gear is gone) ranks nowhere (2026-10-08).
     const base={...trackFilter(query.track,query.role),...(query.region?{region:query.region}:{}),player:{hidden:false},gearIds:{isEmpty:false}};
     const verified=query.verified?{playerId:{in:await this.verifiedIds('players',query)}}:{};
@@ -298,15 +374,22 @@ export class RankingService {
       orderBy:[...(query.sort==='name-asc'||query.sort==='name-desc'?[{player:{nickname:query.sort==='name-asc'?'asc' as const:'desc' as const}}]:[]),{score:query.sort==='grv-asc'?'asc':'desc'},{maxScore:query.sort==='grv-asc'?'asc':'desc'},{playerId:query.sort==='grv-asc'?'desc':'asc'}],include:{player:{include:{gear:true}}}}),
       offset?Promise.resolve(undefined):prisma.playerScore.count({where}),
       offset?Promise.resolve(undefined):prisma.player.count({where:{hidden:false,gear:{some:{}}}})]);
-    // Every visible stored player with at least one piece, whatever the filters. A player seen only in duel gear (or
-    // without equipment) stays stored but ranks nowhere and is not counted (2026-10-08, East13).
     if(csIds){const order=new Map(csIds.map((row,index)=>[row.id,index]));rows.sort((a,b)=>order.get(a.playerId)!-order.get(b.playerId)!);}
+    return {rows,total,overall};
+  }
+
+  private async computePlayers(query:RankingQuery):Promise<{available:boolean;entries:PlayerTopEntry[];total?:number;overall?:number;databaseEmpty?:boolean}> {
+    if(query.dataset==='pioneer')return this.pioneer?.players(query)??{available:false,entries:[]};
+    const prisma=this.prisma;
+    if(!prisma)return {available:false,entries:[]};
+    const offset=query.offset??0;
+    const {rows,total,overall}=await this.readPlayerPage(query);
     const ranks=query.q||query.verified||query.places==='global'||(query.sort&&query.sort!=='grv')?await this.storedRanks('players',query,rows.map(row=>row.playerId)):null;
     const databaseEmpty=offset?undefined:overall===0?!(await prisma.gearItem.findFirst({select:{id:true}})):false;
     const testServers=await this.testAccounts?.forUids(rows.map(row=>row.player.uid));
     return {available:true,...(total!==undefined?{total,overall,databaseEmpty}:{}),entries:rows.map((row,index)=>{
       // The pieces behind this score; rows written before 2026-10-08 list none and show the equipped set.
-      const ids=new Set(row.gearIds??[]),gear=row.player.gear.filter(item=>ids.size?ids.has(item.id):item.equipped);
+      const ids=new Set(row.gearIds??[]),gear=row.player.gear.filter(item=>ids.size?ids.has(item.id):item.equipped).sort(compareGearOrder);
       return {verified:!!row.player.selfCaptureAt,rank:ranks?.[row.playerId]??offset+index+1,score:row.score,maxScore:row.maxScore,track:pageTrack(row.sourceTrack??row.track),buildId:row.buildId,
       // The date the gear was last seen in game (as asked for the ranking), not when the score row was recomputed.
       updatedAt:new Date(Math.max(...gear.map(item=>item.lastSeenAt.getTime()),0)||row.updatedAt.getTime()).toISOString(),player:{nickname:row.player.nickname,uid:row.player.uid,region:row.player.region,

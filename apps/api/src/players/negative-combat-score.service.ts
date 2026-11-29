@@ -2,11 +2,12 @@ import {Inject,Injectable,Optional} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {canonicalPlayerUid,type CaptureSession} from '@tof-hub/contracts';
 import {PRISMA} from '../database/database.module';
+import {withJobUnit,type JobUnit} from '../database/job-unit';
 
 export interface NegativeCombatScoreObservation {
   uid:string|null;
   cs:number|null;
-  scan?:CaptureSession;
+  scan?:Pick<CaptureSession,'startedAt'|'finishedAt'|'scanId'|'distribution'>;
   capturedAt?:string|null;
   lastSeenAt?:string|null;
 }
@@ -30,7 +31,7 @@ export function negativeCombatScorePeak(row:NegativeCombatScoreObservation) {
 export class NegativeCombatScoreService {
   constructor(@Optional() @Inject(PRISMA) private readonly prisma:PrismaClient|null=null) {}
 
-  async observe(observations:NegativeCombatScoreObservation[],source:{kind:'players'|'build';fileHash:string}):Promise<number> {
+  async observe(observations:NegativeCombatScoreObservation[],source:{kind:'players'|'build';fileHash:string;jobUnit?:JobUnit}):Promise<number> {
     if(!this.prisma)return 0;
     const peaks=new Map<string,NonNullable<ReturnType<typeof negativeCombatScorePeak>>>();
     for(const row of observations) {
@@ -41,14 +42,16 @@ export class NegativeCombatScoreService {
     if(!peaks.size)return 0;
     const rows=[...peaks.values()].sort((a,b)=>a.uid.localeCompare(b.uid)).map(peak=>Prisma.sql`(${peak.uid},${peak.score},${peak.scannedAt}::timestamp,
       ${peak.capturedAt}::timestamp,${peak.timeSource},${peak.scanId}::text,${peak.distribution}::text,${source.kind},${source.fileHash})`);
-    await this.prisma.$executeRaw(Prisma.sql`
+    const statement=Prisma.sql`
       INSERT INTO negative_combat_scores(uid,score,scanned_at,captured_at,time_source,scan_id,distribution,source_kind,file_hash)
       VALUES ${Prisma.join(rows)}
       ON CONFLICT(uid) DO UPDATE SET score=EXCLUDED.score,scanned_at=EXCLUDED.scanned_at,captured_at=EXCLUDED.captured_at,
         time_source=EXCLUDED.time_source,scan_id=EXCLUDED.scan_id,distribution=EXCLUDED.distribution,
         source_kind=EXCLUDED.source_kind,file_hash=EXCLUDED.file_hash
       WHERE EXCLUDED.score<negative_combat_scores.score OR (EXCLUDED.score=negative_combat_scores.score AND
-        EXCLUDED.scanned_at IS NOT NULL AND (negative_combat_scores.scanned_at IS NULL OR EXCLUDED.scanned_at>negative_combat_scores.scanned_at))`);
+        EXCLUDED.scanned_at IS NOT NULL AND (negative_combat_scores.scanned_at IS NULL OR EXCLUDED.scanned_at>negative_combat_scores.scanned_at))`;
+    if(source.jobUnit)return this.prisma.$transaction(tx=>withJobUnit(tx,source.jobUnit,async()=>{await tx.$executeRaw(statement);return peaks.size;}));
+    await this.prisma.$executeRaw(statement);
     return peaks.size;
   }
 }

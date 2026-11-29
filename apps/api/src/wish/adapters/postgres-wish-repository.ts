@@ -1,8 +1,10 @@
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
+import {createPrismaPool} from '../../database/prisma-pool';
 import { PrismaPg } from '@prisma/adapter-pg';
 import {canonicalPlayerUid} from '@tof-hub/contracts';
 import {
   PrismaClient,
+  type Prisma,
   type WishBanner,
   type WishRecord,
   type WishProfile,
@@ -24,10 +26,10 @@ import type {
 } from '../entities/wish.entities';
 
 export class PostgresWishRepository implements IWishRepository {
-  private readonly prisma: PrismaClient;
+  private readonly prisma: PrismaClient|Prisma.TransactionClient;
   private readonly pool?: Pool;
 
-  constructor(prisma?: PrismaClient, connectionString?: string) {
+  constructor(prisma?: PrismaClient|Prisma.TransactionClient, connectionString?: string) {
     if (prisma) {
       this.prisma = prisma;
     } else {
@@ -35,18 +37,18 @@ export class PostgresWishRepository implements IWishRepository {
         connectionString ??
         process.env.DATABASE_URL ??
         'postgresql://postgres:postgres@localhost:5432/tof_hub';
-      this.pool = new Pool({ connectionString: connStr });
+      this.pool = createPrismaPool(connStr);
       const adapter = new PrismaPg(this.pool);
       this.prisma = new PrismaClient({ adapter });
     }
   }
 
   public async init(): Promise<void> {
-    await this.prisma.$connect();
+    if('$connect' in this.prisma)await this.prisma.$connect();
   }
 
   public async close(): Promise<void> {
-    await this.prisma.$disconnect();
+    if('$disconnect' in this.prisma)await this.prisma.$disconnect();
     if (this.pool) {
       await this.pool.end();
     }

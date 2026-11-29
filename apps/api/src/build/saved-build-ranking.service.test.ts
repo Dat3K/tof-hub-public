@@ -2,6 +2,7 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import capture from '../../../../packages/contracts/src/__fixtures__/build-capture.json';
 import {SavedBuildRankingService} from './saved-build-ranking.service';
 import {RankingService} from '../ranking/ranking.service';
+import {RankingCacheService} from '../ranking/cache/ranking-cache.service';
 import {scanFixture} from '../import/scan-session.fixture';
 
 afterEach(()=>vi.useRealTimers());
@@ -11,8 +12,8 @@ describe('saved equipped ranking',()=>{
     const valid={...capture,capture:{...capture.capture,subject:{uid:'1302104471',roleId:''},scan:scanFixture('live')}};
     const profiles={get:vi.fn(),verifySignedCapture:vi.fn(()=>valid)};
     const ranks={equippedRanks:vi.fn(async()=>({available:true,global:123,region:{code:'EU',rank:21}}))};
-    const prisma={player:{findUnique:async()=>({id:'player',region:'EU',hidden:false}),aggregate:async()=>({})},playerScore:{aggregate:async()=>({})}};
-    const service=new SavedBuildRankingService(profiles as never,ranks as never,prisma as never);
+    const prisma={player:{findUnique:async()=>({id:'player',region:'EU',hidden:false})},scoringRevision:{findUnique:async()=>({fingerprint:'1'})}};
+    const service=new SavedBuildRankingService(profiles as never,ranks as never,new RankingCacheService(prisma as never),prisma as never);
     const body={capture:valid,digest:'a'.repeat(64),signature:'a'.repeat(32),role:'dps',element:'Frost'};
     await expect(service.imported(body)).resolves.toMatchObject({available:true,global:123});
     expect(profiles.get).not.toHaveBeenCalled();
@@ -26,13 +27,21 @@ describe('saved equipped ranking',()=>{
     let revision=1,digest='saved-one';
     const profiles={get:vi.fn(async()=>({capture:{...capture,inventory:[]},source:{digest}}))};
     const ranks={equippedRanks:vi.fn(async()=>({available:true,global:123,region:{code:'EU',rank:21}}))};
-    const prisma={player:{findUnique:vi.fn(async()=>({id:'player',region:'EU',hidden:false})),aggregate:vi.fn(async()=>({revision}))},
-      playerScore:{aggregate:vi.fn(async()=>({revision}))}};
-    const service=new SavedBuildRankingService(profiles as never,ranks as never,prisma as never);
-    const first=await service.get('1301564092','dps-frost',{role:'dps',element:'Frost'});
+    const prisma={player:{findUnique:vi.fn(async()=>({id:'player',region:'EU',hidden:false}))},
+      scoringRevision:{findUnique:vi.fn(async()=>({fingerprint:String(revision)}))}};
+    const service=new SavedBuildRankingService(profiles as never,ranks as never,new RankingCacheService(prisma as never),prisma as never);
+    const [first]=await Promise.all([
+      service.get('1301564092','dps-frost',{role:'dps',element:'Frost'}),
+      service.get('1301564092','dps-frost',{role:'dps',element:'Volt'}),
+    ]);
     expect(first).toMatchObject({available:true,global:123,region:{code:'EU',rank:21},digest:'saved-one',track:'Frost-Volt'});
     expect(ranks.equippedRanks).toHaveBeenCalledWith('player','Frost-Volt','dps',expect.objectContaining({score:expect.any(Number),maxScore:expect.any(Number)}),'EU');
     await service.get('1301564092','dps-frost',{role:'dps',element:'Volt'});
+    expect(ranks.equippedRanks).toHaveBeenCalledTimes(1);
+    expect(prisma.scoringRevision.findUnique).toHaveBeenCalledExactlyOnceWith({where:{id:'ranking:players'},select:{fingerprint:true}});
+    vi.advanceTimersByTime(60001);
+    await service.get('1301564092','dps-frost',{role:'dps',element:'Frost'});
+    expect(prisma.scoringRevision.findUnique).toHaveBeenCalledTimes(2);
     expect(ranks.equippedRanks).toHaveBeenCalledTimes(1);
     revision++;vi.advanceTimersByTime(60001);
     await service.get('1301564092','dps-frost',{role:'dps',element:'Frost'});
@@ -51,13 +60,30 @@ describe('saved equipped ranking',()=>{
     const profiles={get:vi.fn(async()=>({capture:{...capture,gear:[]},source:{digest:'saved'}}))};
     const ranks={equippedRanks:vi.fn()};
     let hidden=true;
-    const prisma={player:{findUnique:async()=>({id:'player',region:null,hidden}),aggregate:async()=>({})},playerScore:{aggregate:async()=>({})}};
-    const service=new SavedBuildRankingService(profiles as never,ranks as never,prisma as never);
+    const prisma={player:{findUnique:async()=>({id:'player',region:null,hidden})},scoringRevision:{findUnique:async()=>({fingerprint:'1'})}};
+    const service=new SavedBuildRankingService(profiles as never,ranks as never,new RankingCacheService(prisma as never),prisma as never);
     await expect(service.get('1301564092','dps-frost',{role:'invalid',element:'Frost'})).rejects.toThrow('Invalid ranking selection');
     await expect(service.get('1301564092','dps-frost',{role:'dps',element:'Frost'})).resolves.toEqual({available:false});
     hidden=false;
     await expect(service.get('1301564092','dps-frost',{role:'dps',element:'Frost'})).resolves.toEqual({available:false});
     expect(ranks.equippedRanks).not.toHaveBeenCalled();
+  });
+
+  it('retries a failed revision read without caching the failure or serving the old ranking',async()=>{
+    vi.useFakeTimers();
+    const profiles={get:vi.fn(async()=>({capture,source:{digest:'saved'}}))};
+    const ranks={equippedRanks:vi.fn(async()=>({available:true,global:123}))};
+    const prisma={player:{findUnique:async()=>({id:'player',region:'EU',hidden:false})},
+      scoringRevision:{findUnique:vi.fn().mockResolvedValue({fingerprint:'1'})}};
+    const service=new SavedBuildRankingService(profiles as never,ranks as never,new RankingCacheService(prisma as never),prisma as never);
+    const get=()=>service.get('1301564092','dps-frost',{role:'dps',element:'Frost'});
+    await get();
+    vi.advanceTimersByTime(60001);
+    prisma.scoringRevision.findUnique.mockRejectedValueOnce(new Error('revision unavailable')).mockResolvedValue({fingerprint:'2'});
+    await expect(get()).rejects.toThrow('revision unavailable');
+    await expect(get()).resolves.toMatchObject({available:true});
+    expect(prisma.scoringRevision.findUnique).toHaveBeenCalledTimes(3);
+    expect(ranks.equippedRanks).toHaveBeenCalledTimes(2);
   });
 
   it('counts global and regional competitors with exact ties, excludes the owner, hidden and empty sets',async()=>{

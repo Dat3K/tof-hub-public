@@ -46,15 +46,15 @@ export class WishController {
     private readonly access: WishAccessService
   ) {}
 
-  private assertProfileAccess(
+  private async assertProfileAccess(
     profileId: string,
     request: WishRequest,
     token: string | undefined
-  ): void {
+  ): Promise<void> {
     // The demo profile stays public; imported profiles require either a
     // device token (survives IP changes) or a previously seen updater IP.
     if (isDemoProfileId(profileId)) return;
-    if (this.access.checkAccess(profileId, { token, ip: requestIp(request) })) return;
+    if (await this.access.checkAccess(profileId, { token, ip: requestIp(request) })) return;
     throw new NotFoundException('Profile not found');
   }
 
@@ -112,7 +112,7 @@ export class WishController {
     @Query('token') queryToken?: string
   ) {
     assertReadableProfileId(profileId);
-    this.assertProfileAccess(profileId, request, headerToken ?? queryToken);
+    await this.assertProfileAccess(profileId, request, headerToken ?? queryToken);
     return this.wishService.getImportedProfile(profileId);
   }
 
@@ -124,7 +124,7 @@ export class WishController {
     @Query('token') queryToken?: string
   ): Promise<{ success: boolean; data: WishProfileSummaryDto }> {
     assertReadableProfileId(profileId);
-    this.assertProfileAccess(profileId, request, headerToken ?? queryToken);
+    await this.assertProfileAccess(profileId, request, headerToken ?? queryToken);
     const summary = await this.wishService.getProfileSummary(profileId);
     return { success: true, data: summary };
   }
@@ -144,7 +144,7 @@ export class WishController {
     @Query('limit') limit?: string
   ): Promise<{ success: boolean; data: WishPullsResponseDto }> {
     assertReadableProfileId(profileId);
-    this.assertProfileAccess(profileId, request, headerToken ?? queryToken);
+    await this.assertProfileAccess(profileId, request, headerToken ?? queryToken);
     const parsed = parsePullsQuery({ bannerType, bannerId, rarity, streakOutcome, slot, cursor, limit });
 
     const res = await this.wishService.getPulls({
@@ -171,7 +171,7 @@ export class WishController {
     @Query('bannerId') bannerId?: string
   ): Promise<{ success: boolean; data: WishAnalyticsDto }> {
     assertReadableProfileId(profileId);
-    this.assertProfileAccess(profileId, request, headerToken ?? queryToken);
+    await this.assertProfileAccess(profileId, request, headerToken ?? queryToken);
     const parsed = parseAnalyticsQuery({ bannerType, bannerId });
     const analytics = await this.wishService.getAnalytics(
       profileId,
@@ -189,51 +189,50 @@ export class WishController {
     @Query('token') queryToken?: string
   ): Promise<{ success: boolean; data: WishImportV2Payload }> {
     assertReadableProfileId(profileId);
-    this.assertProfileAccess(profileId, request, headerToken ?? queryToken);
+    await this.assertProfileAccess(profileId, request, headerToken ?? queryToken);
     assertExportRateLimit(requestIp(request));
     const payload = await this.wishService.exportProfile(profileId);
     return { success: true, data: payload };
   }
 
   @Post('profiles/:profileId/tokens')
-  public issueDeviceToken(
+  public async issueDeviceToken(
     @Param('profileId') profileId: string,
     @Req() request: WishRequest,
     @Headers('x-wish-token') headerToken?: string,
     @Query('token') queryToken?: string,
     @Body() body?: { label?: string }
-  ): { success: boolean; data: { token: string } } {
+  ): Promise<{ success: boolean; data: { token: string } }> {
     assertReadableProfileId(profileId);
     if (isDemoProfileId(profileId)) throw new ForbiddenException('Demo profile needs no tokens');
-    this.assertProfileAccess(profileId, request, headerToken ?? queryToken);
     const label = typeof body?.label === 'string' ? body.label : undefined;
-    return { success: true, data: { token: this.access.issueDeviceToken(profileId, label) } };
+    return { success: true, data: { token: await this.access.issueDeviceToken(profileId, label,
+      {token:headerToken??queryToken,ip:requestIp(request)}) } };
   }
 
   @Delete('profiles/:profileId/tokens')
-  public revokeDeviceToken(
+  public async revokeDeviceToken(
     @Param('profileId') profileId: string,
     @Headers('x-wish-token') headerToken?: string,
     @Query('token') queryToken?: string
-  ): { success: boolean; data: { revoked: boolean } } {
+  ): Promise<{ success: boolean; data: { revoked: boolean } }> {
     assertReadableProfileId(profileId);
     // Revocation is destructive: only the token itself can revoke itself.
-    const revoked = this.access.revokeToken(profileId, headerToken ?? queryToken);
+    const revoked = await this.access.revokeToken(profileId, headerToken ?? queryToken);
     if (!revoked) throw new NotFoundException('Token not found');
     return { success: true, data: { revoked: true } };
   }
 
   @Delete('profiles/:profileId/ips')
-  public clearProfileIps(
+  public async clearProfileIps(
     @Param('profileId') profileId: string,
     @Headers('x-wish-token') headerToken?: string,
     @Query('token') queryToken?: string
-  ): { success: boolean; data: { cleared: boolean } } {
+  ): Promise<{ success: boolean; data: { cleared: boolean } }> {
     assertReadableProfileId(profileId);
-    if (!this.access.checkToken(profileId, headerToken ?? queryToken)) {
+    if (!await this.access.clearIps(profileId, headerToken ?? queryToken)) {
       throw new ForbiddenException('Device token required');
     }
-    this.access.clearIps(profileId);
     return { success: true, data: { cleared: true } };
   }
 }

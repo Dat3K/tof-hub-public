@@ -51,6 +51,42 @@ describe('HTTP protection before body parsing',()=>{
 describe('HTTP admission bounds',()=>{
   const request=(ip:string,url='/api/v1/ranking/gear')=>Object.assign(new EventEmitter(),{method:'GET',url,headers:{},socket:{remoteAddress:ip},setTimeout:()=>undefined,destroy:()=>undefined});
   const response=()=>Object.assign(new EventEmitter(),{statusCode:200,setHeader:()=>undefined,status(code:number){this.statusCode=code;return this;},json:()=>undefined});
+  it('bounds authenticated Core bodies before parsing while ordinary reads remain available',async()=>{
+    const previous=[process.env.IMPORT_CORE_SERVER_ENABLED,process.env.IMPORT_CORE_SECRET];
+    const pending=[response(),response()];
+    try {
+      process.env.IMPORT_CORE_SERVER_ENABLED='true';process.env.IMPORT_CORE_SECRET='s'.repeat(32);
+      const middleware=securityMiddleware(new AbuseService());let calls=0;
+      const core=()=>Object.assign(request('192.0.2.50','/api/v1/internal/import-core/commit'),{method:'POST',
+        headers:{'content-type':'application/json','content-length':String(1024*1024),'x-tof-import-key':'s'.repeat(32)}});
+      for(const res of pending)await middleware(core() as never,res as never,()=>calls++);
+      const busy=response();await middleware(core() as never,busy as never,()=>calls++);
+      expect(calls).toBe(2);expect(busy.statusCode).toBe(503);
+      const read=response();await middleware(request('192.0.2.51') as never,read as never,()=>calls++);read.emit('finish');
+      expect(read.statusCode).toBe(200);expect(calls).toBe(3);
+      pending[0].emit('finish');
+      const next=response();await middleware(core() as never,next as never,()=>calls++);next.emit('finish');
+      expect(calls).toBe(4);
+    } finally {
+      pending.forEach(res=>res.emit('finish'));
+      for(const [index,key] of ['IMPORT_CORE_SERVER_ENABLED','IMPORT_CORE_SECRET'].entries()) {
+        if(previous[index]===undefined)delete process.env[key];else process.env[key]=previous[index];
+      }
+    }
+  });
+  it('admits only one large Players body before parsing and keeps read requests available',async()=>{
+    const middleware=securityMiddleware(new AbuseService());let admitted=0;
+    const upload=(ip:string)=>Object.assign(request(ip,'/api/v1/ranking/inspect'),{method:'POST',
+      headers:{'content-type':'application/octet-stream','content-length':String(64*1024*1024)}});
+    const first=response();await middleware(upload('192.0.2.160') as never,first as never,()=>admitted++);
+    const other=response();await middleware(upload('192.0.2.161') as never,other as never,()=>admitted++);
+    expect(admitted).toBe(1);expect(other.statusCode).toBe(503);
+    const read=response();await middleware(request('192.0.2.162') as never,read as never,()=>admitted++);read.emit('finish');
+    expect(admitted).toBe(2);expect(read.statusCode).toBe(200);
+    first.emit('finish');first.emit('finish');
+    const next=response();await middleware(upload('192.0.2.161') as never,next as never,()=>admitted++);next.emit('finish');
+    expect(admitted).toBe(3);expect(next.statusCode).toBe(200);
+  });
   it('counts batched player-name POST lookups as reads while retaining body and write protections',async()=>{
     const middleware=securityMiddleware(new AbuseService());let calls=0;
     const lookup=(url='/api/v1/ranking/player-names')=>Object.assign(request('192.0.2.1',url),{method:'POST',headers:{'content-type':'application/json','content-length':'40'}});

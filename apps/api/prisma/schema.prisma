@@ -112,6 +112,23 @@ model PioneerWinner {
 // Wish history, players, uploads, gear, saved builds and rankings.
 // A Player is a game character, not a site account.
 
+model WishAccessState {
+  singleton Boolean @id @default(true)
+  ready Boolean @default(false)
+  sourceSha256 String? @map("source_sha256")
+  importedProfiles Int @default(0) @map("imported_profiles")
+  initializedAt DateTime? @map("initialized_at") @db.Timestamptz(3)
+  @@map("wish_access_state")
+}
+
+model WishAccessGrant {
+  profileId String @id @map("profile_id")
+  grants Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+  @@map("wish_access_grants")
+}
+
 model WishProfile {
   id        String   @id @map("id")
   uid       String   @map("uid")
@@ -256,11 +273,137 @@ model Player {
   gear         GearItem[]
   builds       Build[]
   scores       PlayerScore[]
+  importVersion PlayerImportVersion?
+  ratingSource PlayerRatingSource?
   rankEntries  RankEntry[]
 
   @@index([region, serverId])
   @@index([nickname])
   @@map("players")
+}
+
+/// Optimistic planning fence. Projection revision covers legacy score-dependent retention until cutover.
+model PlayerImportVersion {
+  playerId String @id @map("player_id")
+  epoch String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sourceRevision BigInt @default(0) @map("source_revision")
+  projectionRevision BigInt @default(0) @map("projection_revision")
+  player Player @relation(fields:[playerId],references:[id],onDelete:Cascade,onUpdate:Cascade)
+  @@map("player_import_versions")
+}
+
+/// Capture attribution remains Core input after computed rating tables move local.
+model PlayerRatingSource {
+  playerId String @id @map("player_id")
+  buildByTrack Json @default("{}") @map("build_by_track")
+  player Player @relation(fields:[playerId],references:[id],onDelete:Cascade,onUpdate:Cascade)
+  @@map("player_rating_sources")
+}
+
+model CoreProjectionBudget {
+  singleton Boolean @id @default(true)
+  enabled Boolean @default(false)
+  retainedEvents BigInt @default(0) @map("retained_events")
+  maxEvents BigInt @default(200000) @map("max_events")
+  @@map("core_projection_budget")
+}
+
+model PlayerImportTombstone {
+  playerId String @id @map("player_id")
+  epoch String @db.Uuid
+  sourceRevision BigInt @map("source_revision")
+  deletedAt DateTime @default(dbgenerated("clock_timestamp()")) @map("deleted_at") @db.Timestamptz(3)
+  @@map("player_import_tombstones")
+}
+
+/// Authoritative consumer registry; acknowledge only after local publication commits.
+model ProjectionConsumer {
+  id String @id
+  required Boolean @default(true)
+  receipts CoreProjectionReceipt[]
+  binding ProjectionConsumerBinding?
+  publication CoreProjectionPublication?
+  servingStates ProjectionServingState[]
+  warmupState RankingWarmupState?
+  @@map("projection_consumers")
+}
+
+/// Resumable background cache warmup; contains no upload payload or user data.
+model RankingWarmupState {
+  consumerId String @id @map("consumer_id")
+  revision String?
+  completedRevision String? @map("completed_revision")
+  cursor Int @default(0)
+  lastDaily String? @map("last_daily")
+  leaseId String? @map("lease_id") @db.Uuid
+  leaseUntil DateTime? @map("lease_until") @db.Timestamptz(6)
+  updatedAt DateTime @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
+  consumer ProjectionConsumer @relation(fields:[consumerId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  @@map("ranking_warmup_state")
+}
+
+/// Immutable after its creating transaction commits. Sequence order is only a scan order.
+model CoreProjectionEvent {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sequence BigInt @unique @default(autoincrement())
+  transactionId BigInt @default(dbgenerated("txid_current()")) @map("transaction_id")
+  playerId String @map("player_id")
+  sourceEpoch String @map("source_epoch") @db.Uuid
+  sourceRevision BigInt @map("source_revision")
+  kind String
+  scoringFingerprint String? @map("scoring_fingerprint")
+  createdAt DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+  receipts CoreProjectionReceipt[]
+  requirements QueueProjectionRequirement[]
+  @@unique([transactionId,playerId])
+  @@map("core_projection_events")
+}
+
+model CoreProjectionReceipt {
+  consumerId String @map("consumer_id")
+  eventId String @map("event_id") @db.Uuid
+  generationId String @map("generation_id") @db.Uuid
+  outcome String
+  acknowledgedAt DateTime @default(dbgenerated("clock_timestamp()")) @map("acknowledged_at") @db.Timestamptz(3)
+  consumer ProjectionConsumer @relation(fields:[consumerId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  event CoreProjectionEvent @relation(fields:[eventId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+  @@id([consumerId,eventId])
+  @@index([eventId],map:"core_projection_receipts_event_idx")
+  @@map("core_projection_receipts")
+}
+
+model ProjectionConsumerBinding {
+  consumerId String @id @map("consumer_id")
+  loginName String @unique @map("login_name")
+  consumer ProjectionConsumer @relation(fields:[consumerId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  @@map("projection_consumer_bindings")
+}
+
+model CoreProjectionPublication {
+  consumerId String @id @map("consumer_id")
+  generationId String @map("generation_id") @db.Uuid
+  fingerprint String
+  announcedAt DateTime @default(dbgenerated("clock_timestamp()")) @map("announced_at") @db.Timestamptz(3)
+  consumer ProjectionConsumer @relation(fields:[consumerId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  @@map("core_projection_publications")
+}
+
+model ProjectionServingState {
+  singleton Boolean @id @default(true)
+  consumerId String @map("consumer_id")
+  updatedAt DateTime @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(3)
+  consumer ProjectionConsumer @relation(fields:[consumerId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  @@map("projection_serving_state")
+}
+
+model QueueProjectionRequirement {
+  jobId String @map("job_id")
+  eventId String @map("event_id") @db.Uuid
+  job QueueJob @relation(fields:[jobId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+  event CoreProjectionEvent @relation(fields:[eventId],references:[id],onDelete:Restrict,onUpdate:NoAction)
+  @@id([jobId,eventId])
+  @@index([eventId],map:"queue_projection_requirements_event_idx")
+  @@map("queue_projection_requirements")
 }
 
 /// Nickname history: every distinct nickname with the period it was observed.
@@ -617,13 +760,20 @@ model AbuseCounter {
   @@map("abuse_counters")
 }
 
+model QueueRuntimePolicy {
+  singleton Boolean @id @default(true)
+  maxRunning Int @default(1) @map("max_running")
+  updatedAt DateTime @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(3)
+  @@map("queue_runtime_policy")
+}
+
 model QueueJob {
   id         String    @id @map("id")
   /// Public order number shown on /tools/queue.
   seq        Int       @default(autoincrement()) @unique @map("seq")
   /// wish-import | players-import | build-import | build-profile
   kind       String    @map("kind")
-  /// queued | processing | complete | failed
+  /// queued | processing | projecting | complete | failed
   state      String    @map("state")
   /// Salted sha256 of the requester IP: one active job per IP, polling bound to it.
   ipHash     String    @map("ip_hash")
@@ -632,6 +782,33 @@ model QueueJob {
   payload    Bytes?    @map("payload")
   payloadBytes Int?    @map("payload_bytes")
   payloadChunks QueueJobPayloadChunk[]
+  /// IP/kind-bound retry key and hash of the exact accepted payload.
+  requestKey String? @map("request_key")
+  requestHash String? @map("request_hash")
+  /// Only a matching, checkpoint-aware handler may resume this job.
+  recoveryVersion String? @map("recovery_version")
+  projectionFingerprint String? @map("projection_fingerprint")
+  projectionRequirements QueueProjectionRequirement[]
+  workerId String? @map("worker_id")
+  leaseVersion Int @default(0) @map("lease_version")
+  leaseUntil DateTime? @map("lease_until")
+  heartbeatAt DateTime? @map("heartbeat_at")
+  attempts Int @default(0)
+  /// Consecutive failures count from the last durable profile progress or operator retry.
+  retryBaseline Int @default(0) @map("retry_baseline")
+  /// Failed for operator review, with accepted payload and unit receipts retained.
+  quarantinedAt DateTime? @map("quarantined_at") @db.Timestamptz(3)
+  replacementJobId String? @map("replacement_job_id")
+  /// Canonical envelope digest used by the Telegram filename index; raw upload whitespace can differ.
+  archiveSha256 String? @map("archive_sha256")
+  /// Explicit revalidation keeps its accepted file even if the repaired parser rejects it before any new unit commits.
+  replayedFromJobId String? @map("replayed_from_job_id")
+  nextRetryAt DateTime? @map("next_retry_at")
+  lastErrorCode String? @map("last_error_code")
+  completedUnits Int @default(0) @map("completed_units")
+  totalUnits Int? @map("total_units")
+  units QueueJobUnit[]
+  controls QueueJobControl[]
   result     Json?     @map("result")
   /// Short-lived private response needed by the submitting page (for example, an imported build card).
   delivery   Json?     @map("delivery")
@@ -644,7 +821,54 @@ model QueueJob {
   @@index([state, seq])
   @@index([ipHash, state])
   @@index([ipHash, seq(sort: Desc)], map: "queue_jobs_ip_hash_seq_idx")
+  @@unique([ipHash, kind, requestKey], map: "queue_jobs_request_key_key")
   @@map("queue_jobs")
+}
+
+model QueueJobControl {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId String @map("job_id")
+  action String
+  actor String
+  reasonCode String @map("reason_code")
+  leaseVersion Int @map("lease_version")
+  replacementJobId String? @map("replacement_job_id")
+  createdAt DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+  job QueueJob @relation(fields:[jobId],references:[id],onDelete:Cascade,onUpdate:Cascade)
+  @@index([jobId,createdAt],map:"queue_job_controls_job_created_idx")
+  @@map("queue_job_controls")
+}
+
+model QueueWorkerPresence {
+  nodeId String @id @map("node_id")
+  workerId String @map("worker_id")
+  handlers Json
+  readyUntil DateTime @map("ready_until") @db.Timestamptz(3)
+  heartbeatAt DateTime @default(dbgenerated("clock_timestamp()")) @map("heartbeat_at") @db.Timestamptz(3)
+  @@map("queue_worker_presence")
+}
+
+/// Core-owned routing policy; runtime workers can read but cannot change it.
+model QueueWorkerControl {
+  nodeId String @id @map("node_id")
+  claimsEnabled Boolean @default(true) @map("claims_enabled")
+  claimsUntil DateTime? @map("claims_until") @db.Timestamptz(3)
+  reasonCode String @map("reason_code")
+  updatedAt DateTime @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(3)
+  @@map("queue_worker_controls")
+}
+
+/// A result receipt commits in the SAME transaction as its player/ledger writes.
+model QueueJobUnit {
+  jobId String @map("job_id")
+  key String
+  inputHash String @map("input_hash")
+  result Json
+  completedAt DateTime @default(now()) @map("completed_at")
+  job QueueJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@id([jobId, key])
+  @@map("queue_job_units")
 }
 
 model QueueJobPayloadChunk {

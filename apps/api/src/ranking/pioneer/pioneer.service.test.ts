@@ -43,6 +43,27 @@ const livePiece=(id:string,region:string,value:number)=>({
   player:{nickname:id,region,serverId:null},
 });
 describe('Pioneer synthetic boards',()=>{
+  it('reuses the Global scan across Compute filters and refreshes it when the snapshot changes',async()=>{
+    const findMany=vi.fn().mockResolvedValue([livePiece('public','EU',500)]);
+    const service=new PioneerService(liveDb(findMany) as never);
+    await service.uncached('players',parseRankingQuery({track:'Physical',dataset:'pioneer'}),'snapshot-one');
+    await service.uncached('players',parseRankingQuery({track:'Frost',dataset:'pioneer'}),'snapshot-one');
+    expect(findMany).toHaveBeenCalledOnce();
+    await service.uncached('players',parseRankingQuery({track:'Physical',dataset:'pioneer'}),'snapshot-two');
+    expect(findMany).toHaveBeenCalledTimes(2);
+  });
+  it('scans public global gear locally while reading private Pioneer evidence from Core',async()=>{
+    const core=liveDb(vi.fn()),findMany=vi.fn().mockResolvedValue([livePiece('local-public','EU',500)]);
+    const snapshot=vi.fn(async(work:(tx:unknown)=>Promise<unknown>)=>work({gearItem:{findMany}}));
+    const transaction=vi.spyOn(core,'$transaction');
+    const service=new PioneerService(core as never,null,{enabled:true,snapshot} as never);
+    const result=await service.players(parseRankingQuery({track:'Physical',dataset:'pioneer'}));
+    expect(result.entries.some(entry=>entry.synthetic==='global'&&entry.gear?.some(piece=>piece.id==='local-public'))).toBe(true);
+    expect(findMany).toHaveBeenCalledOnce();
+    expect(snapshot).toHaveBeenCalledWith(expect.any(Function),{timeoutMs:180_000});
+    expect(core.$queryRaw).toHaveBeenCalledOnce();
+    expect(transaction).not.toHaveBeenCalled();
+  });
   it('shares each role scan and only caches results from the current generation',async()=>{
     const loads:Array<(rows:unknown[])=>void>=[];
     const findMany=vi.fn(()=>new Promise(resolve=>loads.push(resolve)));

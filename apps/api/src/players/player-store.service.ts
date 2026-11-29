@@ -4,6 +4,8 @@ import {gearChampions,createCurrentGearScorer,TOP_RV_ROLES,roleTrackId,roleTrack
 import type {GearWrite,PlayerFields,PlayerStoreRepository,StoredGear,StoredPlayer,TrackScore,UploadWrite} from './player-store.repository';
 import type {ScoringCatalog} from './scoring-catalog';
 import {isBestTrack} from '../ranking/best-tracks';
+import type {JobUnit} from '../database/job-unit';
+import type {PlayerImportExecutor} from './player-import-plan';
 
 export interface StoreResult {playerId:string;duplicate:boolean;gearStored:number;backpackStored?:number;buildId:string|null;stale:boolean}
 /** A player of a region on another game build (FOREIGN_STAT_REGION_CODES): refused before anything is stored. */
@@ -135,13 +137,14 @@ function present<T extends object>(fields:T):Partial<T> {
  * Newer observations update the player and the equipped set; an older one only fills fields that are still empty.
  */
 export class PlayerStoreService {
-  constructor(private readonly repository:PlayerStoreRepository,private readonly catalog:ScoringCatalog|null) {}
+  constructor(private readonly repository:PlayerStoreRepository,private readonly catalog:ScoringCatalog|null,
+    private readonly imports?:PlayerImportExecutor) {}
 
   /**
    * `profileOnly`: an MMO (Warp) own card stores the player and its upload only; Warp has no gear, builds or ranking
    * (docs/imports.md). It admits exactly the Warp refusal, never an unknown server.
    */
-  async store(input:unknown,upload?:Omit<UploadWrite,'playerId'>,{profileOnly=false}:{profileOnly?:boolean}={}):Promise<StoreResult> {
+  async store(input:unknown,upload?:Omit<UploadWrite,'playerId'>,{profileOnly=false,jobUnit}:{profileOnly?:boolean;jobUnit?:JobUnit}={}):Promise<StoreResult> {
     const snapshot:PlayerSnapshot=PlayerSnapshotSchema.parse(input);
     if(snapshot.player.uid)snapshot.player.uid=canonicalPlayerUid(snapshot.player.uid,{roleId:snapshot.player.roleId});
     // China runs another game build with its own stat system: its gear cannot be rated against the global tables.
@@ -151,7 +154,7 @@ export class PlayerStoreService {
     const refusal=snapshot.player.uid?playerServerRefusal({uid:snapshot.player.uid}):null;
     if(refusal&&!(profileOnly&&refusal==='unsupported-game'))throw new RefusedServerError(refusal);
     const seenAt=new Date(snapshot.capturedAt);
-    return this.repository.transaction(async repository=>{
+    const work=async(repository:PlayerStoreRepository):Promise<StoreResult>=>{
       const {player,stale}=await this.savePlayer(repository,snapshot,seenAt);
       const uploadId=upload?await repository.createUpload({...upload,playerId:player.id}):null;
       const duplicate=!!upload&&uploadId===null;
@@ -190,7 +193,9 @@ export class PlayerStoreService {
       if(this.catalog&&stored.length+backpackStored)await this.savePlayerScores(repository,player,buildId);
       if(this.catalog&&stored.length+backpackStored)await this.pruneGear(repository,player.id);
       return {playerId:player.id,duplicate,gearStored:stored.length,backpackStored,buildId,stale};
-    });
+    };
+    return this.imports?this.imports.execute({uid:snapshot.player.uid,roleId:snapshot.player.roleId},upload,work,jobUnit)
+      :this.repository.transaction(work,jobUnit);
   }
 
   private async savePlayer(repository:PlayerStoreRepository,snapshot:PlayerSnapshot,seenAt:Date):Promise<{player:StoredPlayer;stale:boolean}> {

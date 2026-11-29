@@ -28,7 +28,17 @@ export function buildGearDestination(capture:BuildCapture,enforce=ENFORCE_CAPTUR
 }
 
 /** Old detector conflicts are evidence of test participation only, never permission to publish live gear. */
-export function testCaptureDistribution(scan:CaptureSession|undefined):string|null {
+export type CaptureObservationScan=Pick<CaptureSession,'scanId'|'environment'|'environmentSource'|'distribution'|'startedAt'|'finishedAt'>&{
+  install?:Pick<NonNullable<CaptureSession['install']>,'status'|'distribution'|'resourceBranch'|'launcherBranch'>;
+};
+/** Only evidence used by UID ledgers; do not retain a full per-player machine/client description. */
+export function captureObservationScan(scan:CaptureSession|undefined):CaptureObservationScan|undefined {
+  if(!scan)return undefined;
+  return {scanId:scan.scanId,environment:scan.environment,environmentSource:scan.environmentSource,distribution:scan.distribution,
+    startedAt:scan.startedAt,finishedAt:scan.finishedAt,...(scan.install?{install:{status:scan.install.status,
+      distribution:scan.install.distribution,resourceBranch:scan.install.resourceBranch,launcherBranch:scan.install.launcherBranch}}:{})};
+}
+export function testCaptureDistribution(scan:CaptureObservationScan|undefined):string|null {
   if(!scan)return null;
   const install=scan.install;
   const known=['global-pioneer','taiwan-dev','korea-dev'];

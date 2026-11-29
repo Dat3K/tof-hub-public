@@ -1,20 +1,111 @@
-import {afterEach,describe,it,expect} from 'vitest';
-import {constants,createCipheriv,generateKeyPairSync,publicEncrypt,randomBytes} from 'node:crypto';
+import {afterEach,describe,it,expect,vi} from 'vitest';
+import {constants,createCipheriv,createHash,generateKeyPairSync,publicEncrypt,randomBytes} from 'node:crypto';
 import {InspectImportService,playersImportQueueSummary} from './inspect-import.service';
 import {IMPORT_KEY_ID} from '../import/sealed-envelope';
 import {scanFixture} from '../import/scan-session.fixture';
+import {captureObservationScan} from '../import/capture-import-policy';
+import {StreamedEnvelope} from '../import/streamed-envelope';
+import {JobQueueService} from '../queue/job-queue.service';
+import {MemoryQueueStore} from '../queue/job-queue.store';
 import fixture from '../../../../packages/contracts/src/__fixtures__/build-capture.json';
 const pair=generateKeyPairSync('rsa',{modulusLength:2048}),original=process.env.WISH_IMPORT_PRIVATE_KEY_PEM;
 afterEach(()=>{if(original===undefined)delete process.env.WISH_IMPORT_PRIVATE_KEY_PEM;else process.env.WISH_IMPORT_PRIVATE_KEY_PEM=original;});
 function seal(value:unknown) {
+  return sealText(JSON.stringify(value));
+}
+function sealText(text:string) {
   const key=randomBytes(32),nonce=randomBytes(12),format='tof-hub-players-sealed',cipher=createCipheriv('aes-256-gcm',key,nonce);
   cipher.setAAD(Buffer.from(`${format}:1:${IMPORT_KEY_ID}`));
-  const ciphertext=Buffer.concat([cipher.update(JSON.stringify(value),'utf8'),cipher.final()]);
+  const ciphertext=Buffer.concat([cipher.update(text,'utf8'),cipher.final()]);
   return Buffer.from(JSON.stringify({format,version:1,key_id:IMPORT_KEY_ID,
     wrapped_key:publicEncrypt({key:pair.publicKey,padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},key).toString('base64url'),
     nonce:nonce.toString('base64url'),ciphertext:ciphertext.toString('base64url'),tag:cipher.getAuthTag().toString('base64url')}));
 }
 describe('inspect environment gate',()=>{
+  it('keeps the existing canonical request identity across whitespace changes while retaining original bytes',async()=>{
+    process.env.WISH_IMPORT_PRIVATE_KEY_PEM=pair.privateKey.export({type:'pkcs8',format:'pem'}).toString();
+    vi.stubEnv('QUEUE_WORKER_ENABLED','false');
+    const store=new MemoryQueueStore(),queue=new JobQueueService(store);
+    vi.unstubAllEnvs();
+    const service=new InspectImportService(null,queue);service.onModuleInit();
+    try {
+      const bytes=seal({version:1,players:[]}),canonical=JSON.stringify(JSON.parse(bytes.toString()));
+      const first=await service.enqueue(bytes,'192.0.2.180');
+      const repeated=await service.enqueue(Buffer.from(JSON.stringify(JSON.parse(canonical),null,2)),'192.0.2.180');
+      expect(repeated.id).toBe(first.id);
+      expect((await store.get(first.id))?.requestHash).toBe(createHash('sha256').update(canonical).digest('hex'));
+      expect((await store.claim(new Date()))?.payload).toEqual(bytes);
+    } finally {queue.onModuleDestroy();}
+  });
+
+  it('keeps the canonical bundle receipt hash with fields after players and normalized owner identity',async()=>{
+    process.env.WISH_IMPORT_PRIVATE_KEY_PEM=pair.privateKey.export({type:'pkcs8',format:'pem'}).toString();
+    const hashes=new Map<string,string>();
+    const service=new InspectImportService({store:async()=>({duplicate:false})} as never,null,null,null,null,null,null,
+      {acceptedImport:async()=>{}} as never);
+    const scan=scanFixture('live'),owner={uid:'1300701214',role_id:'55864639620286',name:'Owner',level:100,cs:1,max_cs:2,
+      guild:null,title:null,captured_at:'2026-10-10T12:00:00Z',gear:[]};
+    const player={uid:'130214472',role_id:'124',name:'Other',level:null,cs:null,max_cs:null,guild:null,title:null,properties:{},
+      last_seen_at:'2026-11-27T00:00:00Z',profile_captured_at:null};
+    const observer={uid:owner.uid,role_id:owner.role_id,server_id:'13007'},export_metadata={exporter_name:'fixture',exporter_version:'2.0.0',scan};
+    const numeric={players:['an unrelated nested array']},extra={message:'literal "players":[]'};
+    const input={players:[player],extra,observer,owner,export_metadata,version:1,'2':numeric};
+    const expected={'2':numeric,version:1,export_metadata,observer:{...observer,uid:'130071214'},players:[player],
+      owner:{...owner,uid:'130071214'},extra};
+    const execution={setTotal:async()=>{},record:async()=>{},unit:(key:string,inputHash:string)=>{
+      hashes.set(key,inputHash);return {key,inputHash,lease:{jobId:'fixture',workerId:'fixture',version:1}};
+    }};
+    expect(await service.import(seal(input),'',execution)).toMatchObject({files:2,stored:2});
+    expect(hashes.get('archive')).toBe(createHash('sha256').update(JSON.stringify(expected)).digest('hex'));
+  });
+
+  it('finishes whole-file validation before archiving or storing any profile',async()=>{
+    process.env.WISH_IMPORT_PRIVATE_KEY_PEM=pair.privateKey.export({type:'pkcs8',format:'pem'}).toString();
+    let writes=0,archives=0;
+    const service=new InspectImportService({store:async()=>{writes++;return {duplicate:false};}} as never,null,null,null,null,null,null,
+      {acceptedImport:async()=>{archives++;}} as never);
+    const profile={uid:'130214471',role_id:'123',name:'Fixture',level:null,cs:null,max_cs:null,guild:null,title:null,properties:{},
+      last_seen_at:'2026-11-27T00:00:00Z',profile_captured_at:null};
+    const input={version:1,export_metadata:{exporter_name:'fixture',exporter_version:'2.0.0',scan:scanFixture('live')},
+      observer:{uid:null,role_id:null,server_id:null},players:[profile]};
+    for(const document of [JSON.stringify(input).slice(0,-1),JSON.stringify(input)+'{}'])
+      await expect(service.import(sealText(document))).rejects.toThrow();
+    await expect(service.import(seal({...input,players:[profile,{...profile,scan:{invalid:true}}]}))).rejects.toThrow('source scan');
+    await expect(service.import(seal({...input,extra:'x'.repeat(1024*1024)}))).rejects.toThrow();
+    expect(writes).toBe(0);expect(archives).toBe(0);
+  });
+
+  it('bounds the summary of a rejected profile instead of retaining its oversized private fields',async()=>{
+    process.env.WISH_IMPORT_PRIVATE_KEY_PEM=pair.privateKey.export({type:'pkcs8',format:'pem'}).toString();
+    const service=new InspectImportService({store:async()=>{throw Error('must not store');}} as never);
+    const result=await service.import(seal({version:1,export_metadata:{exporter_name:'fixture',exporter_version:'2.0.0'},
+      observer:{uid:null,role_id:null,server_id:null},players:[{uid:'1'.repeat(1000),name:'x'.repeat(1000)}]}));
+    expect(result).toMatchObject({stored:0,rejected:1,players:[{uid:null,name:'x'.repeat(64),status:'rejected'}]});
+  });
+
+  it('does not turn a storage/scoring failure into a rejected player or successful partial file',async()=>{
+    process.env.WISH_IMPORT_PRIVATE_KEY_PEM=pair.privateKey.export({type:'pkcs8',format:'pem'}).toString();
+    let writes=0;
+    const failure=Object.assign(Error('private database error'),{code:'P2028'});
+    const service=new InspectImportService({store:async()=>{if(++writes===2)throw failure;return {duplicate:false};}} as never);
+    const profile={uid:'130214471',role_id:'123',name:'Fixture',level:null,cs:null,max_cs:null,guild:null,title:null,properties:{},
+      last_seen_at:'2026-11-27T00:00:00Z',profile_captured_at:null};
+    const file=seal({version:1,export_metadata:{exporter_name:'fixture',exporter_version:'2.0.0',scan:scanFixture('live')},
+      observer:{uid:null,role_id:null,server_id:null},players:[profile,{...profile,uid:'130214472'},{...profile,uid:'130214473'}]});
+    await expect(service.import(file)).rejects.toBe(failure);
+    expect(writes).toBe(2);
+  });
+  it('rejects an invalid profile timestamp and continues with the other valid profiles',async()=>{
+    process.env.WISH_IMPORT_PRIVATE_KEY_PEM=pair.privateKey.export({type:'pkcs8',format:'pem'}).toString();
+    let writes=0;
+    const service=new InspectImportService({store:async()=>{writes++;return {duplicate:false};}} as never);
+    const profile={uid:'130214471',role_id:'123',name:'Fixture',level:null,cs:null,max_cs:null,guild:null,title:null,properties:{},
+      last_seen_at:'2026-11-27T00:00:00Z',profile_captured_at:null};
+    const file=seal({version:1,export_metadata:{exporter_name:'fixture',exporter_version:'2.0.0',scan:scanFixture('live')},
+      observer:{uid:null,role_id:null,server_id:null},players:[{...profile,last_seen_at:'broken timestamp'},{...profile,uid:'130214472'}]});
+    expect(await service.import(file)).toMatchObject({stored:1,rejected:1,players:[{status:'rejected'},{status:'new'}]});
+    expect(writes).toBe(1);
+  });
   it('normalizes the observer and owner of a Capture 2.0.0 file before storage',async()=>{
     process.env.WISH_IMPORT_PRIVATE_KEY_PEM=pair.privateKey.export({type:'pkcs8',format:'pem'}).toString();
     const snapshots:unknown[]=[];
@@ -43,7 +134,13 @@ describe('inspect environment gate',()=>{
     process.env.WISH_IMPORT_PRIVATE_KEY_PEM=pair.privateKey.export({type:'pkcs8',format:'pem'}).toString();
     const accepted:unknown[]=[];
     const service=new InspectImportService({store:async()=>({duplicate:false})} as never,null,null,null,null,null,null,
-      {acceptedImport:async(kind:string,envelope:unknown,owner:unknown)=>{accepted.push([kind,envelope,owner]);}} as never);
+      {acceptedImport:async(kind:string,envelope:unknown,owner:unknown)=>{
+        if(envelope instanceof StreamedEnvelope) {
+          const pieces:Uint8Array[]=[];for await(const piece of envelope.canonical())pieces.push(piece);
+          envelope=JSON.parse(Buffer.concat(pieces).toString());
+        }
+        accepted.push([kind,envelope,owner]);
+      }} as never);
     const owner={uid:'130214471',role_id:'123',name:'Owner',level:100,cs:123,max_cs:456,guild:null,title:null,
       captured_at:'2026-10-10T12:00:00Z',gear:[]};
     const payload={version:1,export_metadata:{exporter_name:'fixture',exporter_version:'2.0.0',scan:scanFixture('live')},
@@ -110,7 +207,7 @@ describe('inspect environment gate',()=>{
     const observed:unknown[]=[];
     const service=new InspectImportService({store:async()=>{throw new Error('must not store');}} as never,null,null,
       {observe:async(rows:unknown)=>{observed.push(rows);return 2;}} as never);
-    const scan={...scanFixture(),distribution:'korea-dev'};
+    const scan={...scanFixture(),distribution:'korea-dev' as const};
     const player={uid:'9999005123456',role_id:null,name:'Fixture',level:null,cs:null,max_cs:null,guild:null,title:null,properties:{},last_seen_at:scan.startedAt,profile_captured_at:null,scan};
     await expect(service.import(seal({version:1,export_metadata:{exporter_name:'tof-live-capture',exporter_version:'2.0.0',scan},observer:{uid:'9999005999999',role_id:null,server_id:'9999005'},players:[player]}))).resolves.toMatchObject({observationsOnly:true,observed:2,stored:0,rejected:0});
     expect(observed[0]).toMatchObject([{uid:'9999005999999'}, {uid:'9999005123456',nickname:'Fixture'}]);
@@ -119,11 +216,11 @@ describe('inspect environment gate',()=>{
     process.env.WISH_IMPORT_PRIVATE_KEY_PEM=pair.privateKey.export({type:'pkcs8',format:'pem'}).toString();
     const observed:unknown[]=[];
     const service=new InspectImportService(null,null,null,{observe:async(rows:unknown)=>{observed.push(rows);return 1;}} as never);
-    const scan={...scanFixture(),distribution:'korea-dev'};
+    const scan={...scanFixture(),distribution:'korea-dev' as const};
     const owner={uid:'9999005123456',role_id:'123',name:'Owner',level:null,cs:null,max_cs:null,guild:null,title:null,captured_at:'2026-10-10T12:00:00Z',gear:[]};
     await service.import(seal({version:1,export_metadata:{exporter_name:'tof-live-capture',exporter_version:'2.0.0',scan},
       observer:{uid:owner.uid,role_id:owner.role_id,server_id:null},owner,players:[]}));
-    expect(observed[0]).toEqual([{uid:owner.uid,roleId:owner.role_id,nickname:owner.name,scan,capturedAt:owner.captured_at}]);
+    expect(observed[0]).toEqual([{uid:owner.uid,roleId:owner.role_id,nickname:owner.name,scan:captureObservationScan(scan),capturedAt:owner.captured_at}]);
   });
   it('stores Pioneer via its own pool, keeping collector identity and requiring each source scan',async()=>{
     process.env.WISH_IMPORT_PRIVATE_KEY_PEM=pair.privateKey.export({type:'pkcs8',format:'pem'}).toString();

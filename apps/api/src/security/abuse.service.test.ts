@@ -59,16 +59,13 @@ describe('Tools abuse protection',()=>{
     for(let index=0;index<120;index++)await service.uploadBudget('192.0.2.1','wish-import',startedAt);
     await expect(service.uploadBudget('192.0.2.1','wish-import',startedAt)).rejects.toMatchObject({status:429});
   });
-  it('still refuses a third identical Players upload',async()=>{
+  it('returns the original Players job for repeated sealed uploads without consuming the budget again',async()=>{
     const queue=new JobQueueService(new MemoryQueueStore(),new AbuseService());
     queue.register('players-import',async()=>({success:true}));
-    for(let index=0;index<2;index++) {
-      await queue.enqueue('players-import',Buffer.from('same players'),'192.0.2.1');
-      await queue.idle();
-    }
-    await expect(queue.enqueue('players-import',Buffer.from('same players'),'192.0.2.1')).rejects.toMatchObject({
-      status:429,response:{code:'DUPLICATE_UPLOAD'},
-    });
+    const original=await queue.enqueue('players-import',Buffer.from('same players'),'192.0.2.1');
+    await queue.idle();
+    for(let index=0;index<25;index++)expect((await queue.enqueue('players-import',Buffer.from('same players'),'192.0.2.1')).id).toBe(original.id);
+    expect((await queue.board('192.0.2.1')).recent).toHaveLength(1);
   });
   it('bounds nesting before parsers, including escaped quotes and brackets in strings',()=>{
     expect(()=>assertJsonDepth('['.repeat(65)+']'.repeat(65))).toThrow('nesting');
