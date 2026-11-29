@@ -13,6 +13,7 @@
 | `generate-wish-media-map/` | Wish media registry |
 | `_shared/` | TypeScript pipeline helpers |
 | `setup.mjs`, `bootstrap.mjs`, `install-public-data.mjs` | Installation setup and verified content installation |
+| `update-service.mjs` | One-server update with admission gate, backup and explicit API maintenance |
 | `import-json.mjs`, `validate-import-examples.ts` | Public JSON imports and example validation |
 | `check-public-source.mjs` | Checks source files before publication |
 

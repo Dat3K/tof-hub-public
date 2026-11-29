@@ -26,8 +26,19 @@ Use the existing surface, border, text, spacing and type tokens. Feature styles 
 | Full-size images and galleries | `Lightbox` |
 | Dialogs and notifications | `Modal`, `Toast` / `useToast` |
 | Loading, empty and error states | `LoadingState`, `Spinner`, `EmptyState` |
+| API failures | App `readApiResponse`, `apiFailureCopy`, `ApiFailureState`; a successful empty result remains feature-specific |
 | Tool actions and help | `ToolRail`, `ToolInfoModal` (web app) |
 | File imports | `submitSealedFile` and the [queue client](job-queue.md) |
+
+Arts previews use one continuous grid with 16:9 frames and the complete image
+fitted inside. Shared Lightbox and image delivery retain keyboard handling and
+downloads. The supplied stack serves images locally; optional secondary media
+delivery causes no probes without its explicit configuration.
+
+Queue controls separate committed progress from completion, list all active
+jobs and interpret parallel positions within the same kind. Private results use
+acknowledged delivery; transient read failures follow the existing job instead
+of resubmitting its file.
 
 Example:
 

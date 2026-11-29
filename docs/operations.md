@@ -32,19 +32,26 @@ The dump is written inside the container first, which avoids PowerShell corrupti
 
 ## Restore
 
-Restoring replaces the database contents. Make sure you target the right installation.
+Restoring replaces database contents. Verify the backup and matching installation
+key first, and back up the current installation too. The following commands
+deliberately replace only the named `tof_hub` database. Do not run them against
+a database you intend to keep. Keep the API stopped throughout.
 
 ```bash
 docker compose stop api web nginx
 docker compose cp backups/tof-hub.dump postgres:/tmp/tof-hub-restore.dump
-docker compose exec -T postgres pg_restore -U tof_owner -d tof_hub --clean --if-exists --no-owner /tmp/tof-hub-restore.dump
-docker compose run --rm provision
+docker compose exec -T postgres dropdb -U tof_owner --force tof_hub
+docker compose exec -T postgres createdb -U tof_owner -O tof_owner tof_hub
+docker compose exec -T postgres pg_restore -U tof_owner -d tof_hub --no-owner --exit-on-error /tmp/tof-hub-restore.dump
+docker compose run --rm --no-deps migrate
+docker compose run --rm --no-deps provision
 ```
 
 Put the matching key back into the API volume before starting the API, because saved cards were signed with it:
 
 ```bash
 docker compose cp backups/import-private.pem api:/app/.data/import-private.pem
+docker compose run --rm --no-deps --user 0 --entrypoint sh api -c 'chown 1001:1001 /app/.data/import-private.pem && chmod 600 /app/.data/import-private.pem'
 docker compose up -d --wait
 ```
 
@@ -61,8 +68,23 @@ Afterwards, open a known profile, run a test import and check the queue page.
 4. Rebuild and start:
 
    ```bash
-   docker compose up -d --build --wait
+   node scripts/update-service.mjs
    ```
+
+The helper enables the API maintenance marker, holds the queue admission gate,
+refuses unfinished accepted jobs, saves a dated backup under `backups/`, stops
+only the API for migration, reprovisions the runtime role and waits for API/Web
+health. It never stops PostgreSQL or restores an old dump during an update.
+It refreshes Nginx so marker handling also works when upgrading an older stack.
+
+If accepted work prevents activation, let it finish and retry. If activation
+fails after the API stop, maintenance remains enabled. Repair the error, run
+`docker compose up -d --wait`, verify health, then remove
+`ignore/service-state/api-maintenance`. Do not remove a running update's marker.
+Do not delete volumes to retry. Old browser tabs can require a reload after a
+Web build; this preset does not retain historical Next.js chunks automatically.
+The helper does not prune Docker images, migrate a data library atomically or
+roll back database migrations. Keep backups off the host too.
 
 5. Check that `migrate` and `provision` exited with code 0 and that all services are healthy.
 
@@ -116,11 +138,15 @@ curl http://localhost:8080/api/v1/health
 2. Set `SITE_URL` and `NEXT_PUBLIC_SITE_URL` to the public HTTPS origin.
 3. Rebuild: `docker compose up -d --build --wait`.
 
-The API trusts exactly one proxy hop (`WISH_TRUST_PROXY_HOPS=1`): the bundled Nginx sets the client address header. If you add another proxy layer, review this setting and the forwarded-header policy together. Never publish PostgreSQL, Redis or API ports to make something work.
+The default is one trusted proxy hop (`WISH_TRUST_PROXY_HOPS=1`), the bundled
+Nginx. For a trusted host HTTPS proxy in front of it, use 2 and have that proxy
+replace incoming forwarded addresses as shown in
+[Self-hosting](self-hosting.md#5-add-your-https-reverse-proxy). Do not use 2 when
+clients can bypass the host proxy. Never publish PostgreSQL, Redis or API ports.
 
 ## Notifications
 
-Telegram notification code is included but off by default. If you enable it, run it as a dedicated worker from the API image with its own bot credentials, so the main API never holds the bot token. JSON import works without any external service.
+Telegram is off by default. In this one-server preset its settings are passed to the API: controller mode runs the controller there and gives that process the bot credentials. Do not enable a second controller for the same bot. A separately isolated controller requires a custom Compose configuration; it is not supplied by this preset. JSON import works without Telegram or another external service.
 
 ## Troubleshooting
 
@@ -134,6 +160,8 @@ Telegram notification code is included but off by default. If you enable it, run
 | Ranking cannot load its catalog or raid rankings are unavailable after a code update | Run `pnpm generate:runtime-data` against the installed data, then deploy the matching runtime index and detail files together. |
 | API complains about `DATABASE_URL` or `IP_HASH_SALT` | Run `setup` and check `.env`. An empty `.env.example` copied as `.env` will not work. |
 | `migrate` or `provision` failed | `docker compose logs migrate provision`. Do not delete the volume to "fix" it. |
+| Update refuses accepted jobs | Wait for the queue to finish. Inspect retained failures with `docker compose exec -T api node dist/queue/queue-control.js status`; do not delete their payloads. |
+| Planned API maintenance remains after a failed update | Follow the recovery procedure above; check API health before removing your update marker. |
 | `Port is already allocated` | Change `WEB_PORT`, update both site URLs and rebuild `web`. |
 | Encrypted file rejected for another key | The file was encrypted for a different installation. Import it as JSON instead. |
 

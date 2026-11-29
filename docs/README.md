@@ -7,6 +7,8 @@ and [My journey in Tower of Fantasy](case-study.md) ([Русский](case-study
 
 | Guide | Contents |
 | --- | --- |
+| [Self-hosting on one server](self-hosting.md) | Export data, prepare a server, start, expose HTTPS and update safely |
+| [How the service works](how-it-works.md) | Requests, game data, imports, queue recovery, rankings and persistent state |
 | [Gear ranking and tools](tools.md) | Item and player leaderboards, GRV/PRV, best known sets, Build, Optimizer, Wish and Comp |
 | [Configuration](configuration.md) | Environment variables, database roles, installation keys |
 | [Operations](operations.md) | Backups, restore, updates, HTTPS, logs, troubleshooting |

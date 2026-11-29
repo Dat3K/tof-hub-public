@@ -17,5 +17,5 @@ const values = {
 };
 for (const [key, value] of Object.entries(values)) text = text.replace(new RegExp(`^${key}=.*$`, 'm'), `${key}=${value}`);
 fs.writeFileSync(file, text, { mode: 0o600, flag: 'wx' });
-for (const dir of ['apps/web/public', 'pipeline/raw', 'ignore/downloads', 'ignore/export', 'backups']) fs.mkdirSync(dir, { recursive: true });
+for (const dir of ['apps/web/public', 'pipeline/raw', 'ignore/downloads', 'ignore/export', 'ignore/service-state', 'backups']) fs.mkdirSync(dir, { recursive: true });
 console.log('Created .env with independent random credentials. Values were not printed.');

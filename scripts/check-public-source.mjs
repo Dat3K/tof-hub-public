@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 
 const MAX_SCANNED_BYTES = 4 * 1024 * 1024;
 const PUBLIC_ROUTES = new Set(['about', 'api', 'changelog', 'contribute', 'datamine', 'feedback', 'info', 'privacy', 'projects', 'story', 'tools', 'og']);
-const SCRIPT_ENTRIES = new Set(['bootstrap.mjs','check-build-inputs.mjs','check-public-source.mjs','generate-import-examples.ts','import-json.mjs','install-public-data.mjs','README.md','setup.mjs','validate-import-examples.ts']);
+const SCRIPT_ENTRIES = new Set(['bootstrap.mjs','check-build-inputs.mjs','check-public-source.mjs','generate-import-examples.ts','import-json.mjs','install-public-data.mjs','README.md','setup.mjs','update-service.mjs','validate-import-examples.ts']);
 const BINARY_OR_MEDIA = /\.(?:pem|key|pfx|p12|exe|dll|zip|7z|svg|png|webp|jpe?g|gif|mp4|webm|woff2?|ttf|dump)$/i;
 // Reviewed editorial illustrations for the public case study, not exported game catalogs.
 const ALLOWED_MEDIA = /^docs\/(?:screenshots\/[a-z0-9-]+\.webp|stickers\/[a-z0-9-]+\.gif)$/;
@@ -27,6 +27,7 @@ for (const file of files) {
   if (file.startsWith('tools/') && !/^tools\/(?:patch-exporter|tof-client-patcher)\//.test(file)) report(file, 'unexpected tool');
   if (/^(?:deploy-live|notes|local-deploy|ignore|\.data|\.claude|\.codebase-memory)\//.test(file)) report(file, 'private working files');
   if (/^pipeline\/(?:raw|staging|normalized|reports)\/(?!\.gitkeep$)/.test(file)) report(file, 'pipeline working output');
+  if (file === 'scripts/game-processors/curated/info/arts/artwork-history.json') report(file, 'mutable artwork discovery input belongs to the bootstrap/data pipeline');
   if (/^scripts\/[^/]+$/.test(file) && !SCRIPT_ENTRIES.has(file.slice('scripts/'.length))) report(file, 'unexpected top-level script; use the current scripts directory layout');
 
   const route = /^apps\/web\/src\/app\/([^/]+)\//.exec(file)?.[1];

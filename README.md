@@ -181,6 +181,10 @@ See [capture details](docs/screenshots/README.md).
 
 More detail: [architecture](docs/architecture/overview.md) · [pipeline](docs/pipeline.md) · [imports](docs/imports.md).
 
+For a plain-English service explanation, read [How ToF Hub works](docs/how-it-works.md).
+The public release includes a [one-server installation guide](docs/self-hosting.md);
+it does not require the maintainer's infrastructure or a second compute server.
+
 ## Engineering highlights
 
 ### Automated game-data pipeline
@@ -277,9 +281,9 @@ resulting update and start the site in Docker.
 | For | You need |
 | --- | --- |
 | The export | Windows x64, an installed Tower of Fantasy client, Node.js `>=24.15.0 <25`, pnpm `12.5.1`, Visual Studio Build Tools with *Desktop development with C++* and the Windows SDK; about 40 GB of free disk space and 16 GB of RAM during a full run |
-| The site | Docker with Compose v2.27+ (Docker Desktop with WSL 2 on Windows); about 10 GB of disk for the generated content and about 500 MB of RAM for the whole stack |
+| The site | Docker with Compose v2.27+ (Docker Desktop with WSL 2 on Windows), Node.js 24 for setup/updates; allow several GB for generated content, images and backups. Start planning around 2 GiB RAM for a modest runtime, and 4 GiB or more for builds on the same host; actual requirements depend on data and workload. |
 
-The export runs once per game patch on a Windows machine. The site itself is light and can be hosted on any small Linux server. Most of its disk space is taken by PNG originals kept for download; a WebP-only installation needs considerably less.
+The export runs once per game patch on a Windows machine. The site can then run on one Linux server: copy the compatible generated public directory, create fresh server secrets and start Compose. Most content disk space is taken by PNG originals kept for download. See [Self-hosting](docs/self-hosting.md) for the complete procedure and resource limits.
 
 ### 1. Clone and configure
 
@@ -383,7 +387,7 @@ The [pipeline guide](docs/pipeline.md) covers stages, partial runs and delta upd
 ```bash
 docker compose stop                       # stop, keep all data
 docker compose start                      # start again
-git pull --ff-only && docker compose up -d --build --wait   # update the code
+git pull --ff-only && node scripts/update-service.mjs      # build, drain guard, backup, update
 ```
 
 > [!WARNING]

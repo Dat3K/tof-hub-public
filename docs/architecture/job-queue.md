@@ -1,77 +1,96 @@
 # Job queue
 
-Every heavy file operation goes through one shared queue, so a burst of uploads cannot overload the API or the database. Each request waits its turn, and the page that sent it shows its position.
+Imports and saved profiles share a durable PostgreSQL queue. The default
+single-server preset runs the worker in the API process, with one slot.
+`QUEUE_CONCURRENCY=2` allows different task kinds to run together; each kind
+still has one running job. The database policy is authoritative.
 
 ## Operations
 
-| Kind | Endpoint (`POST`) | Work done in the queue |
+| Kind | POST endpoint | Work |
 | --- | --- | --- |
-| `wish-import` | `/api/v1/wish/import/jobs` | Decrypt or parse the file, import pulls, grant the uploader read access |
-| `players-import` | `/api/v1/ranking/inspect` | Validate and store every player, rescore the ranking |
-| `build-import` | `/api/v1/build/import` | Check buffs and slots, store the player, sign the capture |
-| `build-profile` | `/api/v1/build/profiles` | Verify the signature and digest, save the profile |
+| wish-import | /api/v1/wish/import/jobs | Validate pulls, store history, grant private access |
+| players-import | /api/v1/ranking/inspect | Authenticate/parse the file, commit player records and scores |
+| build-import | /api/v1/build/import | Validate a capture, store allowed data and sign the card |
+| build-profile | /api/v1/build/profiles | Verify a signed capture and save a public profile |
 
-The endpoint runs only cheap checks immediately: configuration, size, envelope schema, key and request shape. A refused request gets a `4xx` or `503` straight away. An accepted request gets back a **job**; the actual work is the service's existing method, registered as the handler for that kind.
+Acceptance persists the payload and returns a job ID. Size, input and admission
+limits still apply. Admission and claiming use PostgreSQL advisory lock 734921.
+One requester/IP can have one active operation across all kinds; increasing
+worker concurrency allows different requesters and eligible kinds to overlap.
+Claimed work also has a worker ID, lease version, expiry and heartbeat. A stale
+worker cannot use an old lease to write progress.
 
-Handlers store a compact `result` on the job. The build import additionally places the card, backpack and signature in a separate `delivery` field so the uploading page can continue editing. `GET /api/v1/queue/jobs/:id/delivery` returns it once and clears it; unclaimed deliveries expire after one hour.
+## Checkpoints and recovery
 
-## Rules
+Recoverable Players and Build jobs record a handler/catalog recovery version.
+Players authenticate the entire encrypted payload before exposing plaintext,
+then parse bounded records without building the full decrypted file in memory.
+The public JSON adapter feeds the same path. Each player commits its source
+changes, unit receipt and checkpoint atomically. Invalid records are counted;
+infrastructure failures retain the accepted file for retry.
 
-| Rule | Detail |
-| --- | --- |
-| One worker, oldest first | Admission and claiming share a PostgreSQL advisory lock, so several API processes never run heavy jobs concurrently. |
-| One active job per requester | Across all kinds. A second request gets `429`. |
-| At most 20 waiting jobs | `MAX_WAITING`. The next request gets `503 The queue is full`. |
-| At most 128 MiB of active payloads | Plus per-file-type size caps and daily per-requester budgets. |
-| Polling is bound to the requester | `GET /api/v1/queue/jobs/:id` returns `404` to anyone else. Requesters are identified by a salted SHA-256 of their IP (`IP_HASH_SALT`). |
-| Failures keep their answer | A failed job stores the HTTP status, message and extra fields, so the page can react exactly as it would to a direct error. Unknown errors become `500`. |
+A compatible worker can reclaim expired work and skip durable completed units.
+A lost acknowledgement does not imply the transaction failed: replay checks its
+receipt. Incompatible handlers and repeated failures without progress can pause
+retained work for operator review. They are not silently discarded after an hour.
+Quarantined payloads continue to count against admission/storage limits.
 
-Identical build files may be uploaded again so Build and Optimizer can reopen a capture after its one-time delivery was consumed. The storage layer detects the existing capture digest and skips duplicate writes. Wish and player files keep their duplicate limits.
+The supplied stack uses inline scoring and Core reads. Optional projection-aware
+configurations also have a `projecting` state: source commits are saved, but the
+serving generation must catch up before `complete`. A checkpoint count is not a
+promise that the ranking is already published.
 
-## Privacy and retention
+## Polling and private delivery
 
-- The uploaded payload and the raw IP are cleared as soon as a job finishes.
-- Each requester keeps their five newest finished jobs for at most 24 hours. Older rows are removed at startup and every ten minutes.
-- Results hold only the fields needed for the requester's own action summary.
-- The public queue board shows kind, state and timing only, never results.
+Poll `/api/v1/queue/jobs/:id` from the requesting client. The browser retries
+transient reads using the same ID. Job ownership remains scoped to the
+requester's salted IP identity; the public queue board contains no private result.
 
-## Reliability
+Build results can have private delivery. Send `X-ToF-Delivery-Receipt: 1` with
+GET `/api/v1/queue/jobs/:id/delivery`. It returns
+`{protocol:"tof-queue-delivery-v1", receipt, data}`. After receiving/persisting
+`data`, POST `{receipt}` to the same URL plus `/ack`. Reads remain retryable
+until acknowledgement or retention expiry. Older clients without the header
+retain the previous consume-on-read behavior.
 
-- **Stale jobs.** Jobs processing for more than an hour are marked failed and their payload is cleared. Interrupted writes are not replayed; the user can resubmit.
-- **Database outages.** The worker backs off for 2, 4, 8, 16 and then 30 seconds. If a handler finished but saving its final state failed, the worker retries that write before claiming another job, without rerunning the import.
-- **Estimates.** `estimateMs` adds the remaining time of the running job to the average duration of each job ahead, using jobs completed in the last hour.
+An identical compatible active Build can reuse work/private delivery. This does
+not permanently prevent comparing the same file again later. Daily budgets,
+per-requester admission and domain-level duplicate rules still apply.
 
-## Storage
+## Retention and operator actions
 
-- With PostgreSQL (`WISH_DB_DRIVER=postgres`) jobs live in the `queue_jobs` table (Prisma model `QueueJob`) and survive restarts.
-- Without a database, `MemoryQueueStore` keeps them in memory. This is used by tests and quick local runs.
+Ordinary finished jobs clear their queue payloads according to retention rules.
+Resumable interrupted/quarantined work retains the accepted encrypted payload and
+committed checkpoints. It must not be cleaned up as an ordinary finished job.
+Private delivery expires independently. See `job-queue.store.ts` for the bounded
+retained-job, byte and attempt budgets.
 
-PostgreSQL stores queued payloads and encrypted notification attachments
-larger than 1 MiB in child rows of at most 1 MiB. Each insert commits the
-metadata and its chunks together. Admission counts the complete file against
-the existing byte budget. Claims and attachment delivery read one chunk at a
-time, including bounded reads of older inline payloads. Job completion or
-expiry clears queue chunks, and delivery acknowledgement clears attachment
-chunks.
+Use the installed API image for read-only recovery status:
 
-Apply migration `20261110000000_bound_import_payload_io` before starting the
-new API version. Drain active jobs before switching versions. Pending chunked
-notification attachments require a compatible delivery worker.
+```bash
+docker compose exec -T api node dist/queue/queue-control.js status
+```
+
+After diagnosing the cause, the same tool supports `quarantine UUID`, `retry UUID`
+and `replay UUID`. Retry preserves checkpoints; replay is a deliberate new pass
+under the installed handler. Do not invoke these blindly to bypass a version or
+lease refusal. They are operator commands, not public HTTP endpoints.
+
+## Updating
+
+Use `node scripts/update-service.mjs`. It builds before activation, puts the edge
+in explicit API maintenance, holds the shared admission gate and refuses to stop
+an installation with queued, processing or projecting work. It backs up state,
+runs migrations and provisioning and waits for health. PostgreSQL and its volumes
+are not replaced. See [Operations](../operations.md).
 
 ## Code map
 
-| Area | Location |
-| --- | --- |
-| Contract | `packages/contracts/src/queue.ts`: `QUEUE_KINDS`, `QueueJob`, `QueueBoard`, `QueueJobError` |
-| API | `apps/api/src/queue/`: `job-queue.store.ts`, `job-queue.service.ts`, `queue.module.ts` |
-| Web client | `apps/web/src/features/queue/client.ts`: `submitJob`, `waitForJob`, `runQueued`, `fetchBoard` |
-| File uploads | `apps/web/src/features/queue/sealed-upload.ts`: `submitSealedFile` |
-| UI | `queue-notice.tsx` (inline status), `queue-view.tsx` (the `/tools/queue/` page) |
-
-## Adding an operation
-
-1. Add the kind to `QUEUE_KINDS` in `packages/contracts/src/queue.ts` and a label to `KIND_LABEL` in the web client.
-2. In the service, keep the work in one method and register it with `queue.register(kind, handler)` in `onModuleInit`.
-3. In the controller, run only cheap checks before `queue.enqueue(kind, payload, ip)`.
-4. On the page, call `runQueued(url, init, setJob)` and render `<QueueNotice job={job} />`.
-5. Add a result line to `ResultLine` in `queue-view.tsx`.
+- Contracts: `packages/contracts/src/queue.ts`.
+- Queue, leases and recovery: `apps/api/src/queue/`, `database/job-unit.ts`.
+- Import planning: `players/player-import-plan.ts`, `prisma-player-import.ts`.
+- Authenticated records: `import/streamed-envelope.ts`, `json-record-stream.ts`.
+- Public JSON adaptation: `import/json-import.ts`.
+- Web polling/receipt handling: `apps/web/src/features/queue/client.ts`.
+- Standalone command-line client: `scripts/import-json.mjs` (`--job` resumes polling).

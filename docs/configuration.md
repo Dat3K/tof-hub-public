@@ -19,6 +19,7 @@ docker compose --profile tools run --rm setup
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:8080` | Public origin baked into the web build. Rebuild `web` after changing it. |
 | `WEB_PORT` | `8080` | Host port Nginx listens on (loopback only) |
 | `API_HOST` | Unset | Bind address when running the API directly. Use `127.0.0.1` to listen only on the host. |
+| `WISH_TRUST_PROXY_HOPS` | `1` | Bundled Nginx proxy depth. Use `2` behind a host HTTPS proxy that replaces incoming forwarded addresses; see [self-hosting](self-hosting.md). |
 
 Interface languages are defined in code (`packages/i18n/src/constants.ts`), not in `.env`.
 
@@ -84,3 +85,16 @@ The key does two jobs:
 - it signs accepted build cards, so saved cards can be verified later.
 
 Back it up together with the database. A new key cannot read files addressed to the old one, and saved cards depend on the key that signed them. Deleting the volume is not a way to rotate the key.
+
+## One-server queue budget
+
+`QUEUE_CONCURRENCY=1` is the default; supported values are 1–4. `provision`
+updates the database policy and Compose passes the same number of worker slots
+to the API. Different kinds can run together at 2 or more slots, while each kind
+still has a limit of one. A higher budget needs more CPU, RAM and SQL capacity.
+Apply changes using the guarded update helper after accepted jobs drain.
+
+The supplied Compose file explicitly selects inline scoring/Core reads and local
+transport. Projection workers, subscriber roles, Import Core HTTP and remote
+ranking compute are disabled. These source modules do not provision themselves
+from a flag. Keep the defaults for the [one-server guide](self-hosting.md).

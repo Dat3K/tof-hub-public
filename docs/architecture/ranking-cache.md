@@ -12,11 +12,11 @@ slot-name search and later pages keep their existing paths. Successful payloads
 are limited to 2 MiB and expire after one hour. Identical pending computations
 share a promise in the API process.
 
-Startup performs 14 sequential warmup queries, including the all-track,
-all-region Players top-50/top-100 with `verified=1`. The daily forced full run
-uses 03:01 UTC. Gear slot variants fill on demand rather than multiplying all
-slots by regions and tracks. Disabled or unavailable Redis does no speculative
-warmup.
+The one-server preset explicitly disables speculative warmup. Requests compute
+and fill their own cache entries; a second compute server is not required.
+The standalone warmup implementation remains available for a deliberate custom
+configuration. Optional distributed compute and serving generations are separate
+deployment modes, not prerequisites for the public stack.
 
 Pioneer retains a separate snapshot policy. Its live comparison reads gear in
 pages of 256 ordered by ID within one repeatable read transaction. The scan

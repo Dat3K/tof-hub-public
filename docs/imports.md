@@ -111,11 +111,11 @@ GET /api/v1/queue/jobs/<id>
 
 | State | Action |
 | --- | --- |
-| `queued`, `running` | Keep polling |
+| `queued`, `processing`, `projecting` | Keep polling |
 | `failed` | Read the structured error |
-| `complete` | Use `result`, or fetch `/api/v1/queue/jobs/<id>/delivery` once when `deliveryAvailable` is true |
+| `complete` | Use `result`, or read `/api/v1/queue/jobs/<id>/delivery` with a receipt when `deliveryAvailable` is true |
 
-The delivery is returned only once and may contain private data. Never post it publicly. See [job queue](architecture/job-queue.md) for limits and retention.
+For retryable delivery, send `X-ToF-Delivery-Receipt: 1`; persist the returned `data`, then POST `{receipt}` to `/api/v1/queue/jobs/<id>/delivery/ack`. Unacknowledged delivery remains available until expiry. It may contain private data; never post it publicly. See [job queue](architecture/job-queue.md) for limits and retention.
 
 ## Command-line import
 
@@ -157,3 +157,12 @@ node scripts/import-json.mjs --kind mmo-profile --file ignore/import-results/mmo
 Size limits are declared in `packages/contracts/src/sealed-files.ts`. Encryption and base64 add overhead, so a plain file close to the limit may exceed it once encrypted.
 
 Use finite numbers, keep `null` for unknown values, use canonical identifiers and timestamps, and send each file to its own endpoint. ZIP archives, images, malformed JSON, unsafe object keys and unsupported schema versions are rejected.
+
+### Long imports and interrupted clients
+
+The CLI waits up to 60 minutes by default. Use `--wait-minutes 120` for a larger
+budget. A lost connection or client timeout does not cancel an accepted job.
+Follow its printed ID with `--kind players --job <JOB_ID>` from the same client
+address instead of resubmitting the file. The CLI saves private delivery before
+acknowledging it. A retained failed job requires operator diagnosis; repeated
+polling does not bypass its recovery/version checks.

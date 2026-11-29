@@ -60,6 +60,7 @@ Thumbs.db
 
 scripts/game-processors/curated/**/media/**
 scripts/data/media/**
+scripts/game-processors/curated/info/arts/artwork-history.json
 
 tools/patch-exporter/config/export-keys.json
 *.svg
