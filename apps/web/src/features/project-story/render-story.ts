@@ -35,6 +35,7 @@ const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&q
 /** Only repository-owned editorial Markdown enters this renderer, never imports or user input. */
 function articleBody(markdown: string) {
   return markdown.slice(markdown.indexOf('</div>') + '</div>'.length)
+    .replace(/\r\n?/g, '\n')
     .replace(/<a id="[^"]+"><\/a>\s*\n/g, '')
     .replace(/\n## (?:Contents|Содержание)\n[\s\S]*?(?=\n## (?:Part|Часть) 1\.)/, '\n');
 }

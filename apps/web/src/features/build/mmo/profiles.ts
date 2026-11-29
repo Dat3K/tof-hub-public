@@ -6,6 +6,7 @@ import type {BuildLocale} from '../types';
 import {mmoDraftFromCapture} from './capture-import';
 import {restoreMmoDraft} from './model';
 import type {MmoBuildCatalog,MmoBuildDraft} from './types';
+import {readApiResponse} from '@/lib/api-response';
 
 /**
  * Public MMO builds per character UID × role (apps/api build-profiles.service.ts "MMO", docs/imports.md
@@ -55,8 +56,7 @@ export async function fetchMmoDirectory(query:Partial<MmoProfileDirectoryQuery>,
   const params=new URLSearchParams();
   for(const [key,value] of Object.entries(query))if(value!==undefined&&value!=='')params.set(key,String(value));
   const response=await fetch(`/api/v1/build/mmo-profiles?${params}`,{cache:'no-store',signal});
-  if(!response.ok)throw new Error('unavailable');
-  return response.json() as Promise<MmoProfileDirectoryResponse>;
+  return readApiResponse<MmoProfileDirectoryResponse>(response);
 }
 
 /** A public MMO build as a card: rebuilt from its signed capture, with the saved role and background. */

@@ -59,7 +59,7 @@ describe('QueueView results rendering',()=>{
 
     expect(await screen.findByText('EU')).toBeTruthy();
     expect(screen.getByText('Сервер: Aida')).toBeTruthy();
-    expect(screen.getByText('В среднем')).toBeTruthy();
+    expect(screen.getByText('Средний полный цикл')).toBeTruthy();
     expect(screen.getByText(/Игроки: всего 2, новых 1, обновлено 1, отклонено 0/)).toBeTruthy();
 
     const toggleBtn=screen.getByRole('button',{name:/Показать список игроков/});
@@ -104,7 +104,7 @@ describe('QueueView results rendering',()=>{
 
     expect(await screen.findByText('EU')).toBeTruthy();
     expect(screen.getByText('Server: Aida')).toBeTruthy();
-    expect(screen.getByText('Average time')).toBeTruthy();
+    expect(screen.getByText('Average completion time')).toBeTruthy();
     expect(screen.getByText(/Players: 2 total, 1 new, 1 updated, 0 rejected/)).toBeTruthy();
 
     const toggleBtn=screen.getByRole('button',{name:/Show player list/});

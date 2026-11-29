@@ -1,5 +1,6 @@
 import {publicImportTranslations} from './public-import';
 import type { Locale } from '../../constants';
+import { apiStateTranslations } from './site-ui/api-states';
 import { cosmeticMediaTranslations } from './features/cosmetic-media';
 import { titanCalculatorTranslations } from './features/titan-calculator';
 import { de } from './cultures/de';
@@ -39,7 +40,11 @@ import { siteUiTradeStationTranslations } from './site-ui/trade-station';
 
 /** Per-culture supplements to the core phrase table: page copy, tool labels and chart captions. */
 const pages: Partial<Record<Locale, Readonly<Record<string, string>>>> = {
-  ru, de, es, fr, id, ja, ko, pt, th, 'zh-CN': zh_CN,
+  ru: {...ru,...apiStateTranslations.ru}, de: {...de,...apiStateTranslations.de},
+  es: {...es,...apiStateTranslations.es}, fr: {...fr,...apiStateTranslations.fr},
+  id: {...id,...apiStateTranslations.id}, ja: {...ja,...apiStateTranslations.ja},
+  ko: {...ko,...apiStateTranslations.ko}, pt: {...pt,...apiStateTranslations.pt},
+  th: {...th,...apiStateTranslations.th}, 'zh-CN': {...zh_CN,...apiStateTranslations['zh-CN']},
 };
 
 export const extraTranslations: Partial<Record<Locale, Readonly<Record<string, string>>>> = Object.fromEntries(

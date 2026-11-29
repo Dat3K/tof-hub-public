@@ -18,6 +18,7 @@ export function queueStateLabel(state: QueueState, locale: Locale): string {
   switch (state) {
     case 'queued': return t('Waiting', 'Ждёт');
     case 'processing': return t('Processing', 'Обрабатывается');
+    case 'projecting': return t('Rankings are being updated', 'Рейтинг обновляется');
     case 'complete': return t('Done', 'Готово');
     case 'failed': return t('Failed', 'Ошибка');
   }

@@ -36,7 +36,9 @@ describe('Build page locale generator', () => {
     expect(output.gear[0].name.de).toBe(translateUiText('Helmet', 'de'));
     expect(output.matrixStats.slots[0].name.de).toBe(translateUiText('Mind', 'de'));
     expect(output.computing[0].effects[0].name.de).toBe(translateUiText('All resistances', 'de'));
-  });
+  // The first CJS call loads/transpiles the shared TS dictionaries through tsx.
+  // Allow a cold build host to do that; these assertions test output, not latency.
+  }, 30_000);
 
   it('provides the authored Food label in every fully projected site culture', () => {
     for (const locale of cultures) {

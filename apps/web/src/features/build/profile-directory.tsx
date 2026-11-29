@@ -7,6 +7,8 @@ import {BuildProfileDirectoryQuerySchema,PROFILE_ELEMENTS,PROFILE_ROLES,type Bui
 import {getPlayerRoleLabel} from '@tof-hub/game-domain';
 import {useLocale} from '@/lib/i18n';
 import {localeText} from '@/lib/i18n/text';
+import {ApiRequestError,apiFailure,readApiResponse,type ApiFailure} from '@/lib/api-response';
+import {ApiFailureState} from '@/components/site-shell/api-failure-state';
 import {formatDate,formatNumber} from '@/lib/i18n/format';
 import {Hint,Nickname,RegionCell,RegionFilters} from '../players/player-identity';
 import {SavedBuildLink,type ProfileLinkCatalog} from './saved-build-link';
@@ -33,7 +35,7 @@ export function ProfileDirectory({catalog}:{catalog:ProfileDirectoryCatalog}) {
     return parsed.success?parsed.data:defaults;
   },[urlQuery]);
   const params=queryParams(query).toString(),[retry,setRetry]=useState(0),key=`${params}|${retry}`;
-  const [result,setResult]=useState<{key:string;data?:BuildProfileDirectoryResponse;error?:boolean}|null>(null);
+  const [result,setResult]=useState<{key:string;data?:BuildProfileDirectoryResponse;error?:ApiFailure}|null>(null);
   const loading=result?.key!==key;
   const data=!loading?result?.data:undefined,error=!loading&&result?.error;
   const update=useCallback((patch:Partial<BuildProfileDirectoryQuery>)=>{
@@ -42,14 +44,13 @@ export function ProfileDirectory({catalog}:{catalog:ProfileDirectoryCatalog}) {
   },[query]);
   useEffect(()=>{
     const controller=new AbortController();
-    void fetch(`/api/v1/build/profiles?${params}`,{signal:controller.signal,cache:'no-store'}).then(async response=>{
-      if(!response.ok)throw new Error(`HTTP ${response.status}`);
-      const data=await response.json() as BuildProfileDirectoryResponse;
+    void fetch(`/api/v1/build/profiles?${params}`,{signal:controller.signal,cache:'no-store'}).then(response=>readApiResponse<BuildProfileDirectoryResponse>(response)).then(data=>{
+      if(!data.available)throw new ApiRequestError('unavailable');
       if(!controller.signal.aborted)setResult({key,data});
-    }).catch(()=>{if(!controller.signal.aborted)setResult({key,error:true});});
+    }).catch(error=>{if(!controller.signal.aborted)setResult({key,error:apiFailure(error)});});
     return()=>controller.abort();
   },[params,key]);
-  const [moreState,setMoreState]=useState<{key:string;status:'loading'|'error'|'idle'}|null>(null);
+  const [moreState,setMoreState]=useState<{key:string;status:'loading'|'error'|'idle';failure?:ApiFailure}|null>(null);
   const [moreAttempt,setMoreAttempt]=useState(0);
   const moreRef=useRef<HTMLDivElement>(null);
   const loadingMore=moreState?.key===key&&moreState.status==='loading';
@@ -67,15 +68,16 @@ export function ProfileDirectory({catalog}:{catalog:ProfileDirectoryCatalog}) {
       if(requested||!entries.some(entry=>entry.isIntersecting))return;
       requested=true;observer.disconnect();setMoreState({key,status:'loading'});
       const append=(page:BuildProfileDirectoryResponse)=>{
-        if(!page.available||!page.entries.length)throw new Error('Profile page unavailable');
-        setResult(current=>current?.key===key&&current.data?{...current,data:{...current.data,entries:[...current.data.entries,...page.entries]}}:current);
+        if(controller.signal.aborted)return;
+        if(!page.available)throw new ApiRequestError('unavailable');
+        setResult(current=>current?.key===key&&current.data?{...current,data:{...current.data,...(!page.entries.length?{filtered:nextOffset}:{}),entries:[...current.data.entries,...page.entries]}}:current);
         setMoreState({key,status:'idle'});
       };
       const pageParams=queryParams({...query,offset:nextOffset}).toString();
       fetch(`/api/v1/build/profiles?${pageParams}`,{signal:controller.signal,cache:'no-store'})
-        .then(async response=>{if(!response.ok)throw new Error(`HTTP ${response.status}`);return await response.json() as BuildProfileDirectoryResponse;})
+        .then(response=>readApiResponse<BuildProfileDirectoryResponse>(response))
         .then(append)
-        .catch(()=>{if(!controller.signal.aborted)setMoreState({key,status:'error'});});
+        .catch(error=>{if(!controller.signal.aborted)setMoreState({key,status:'error',failure:apiFailure(error)});});
     },{rootMargin:'200px 0px'});
     observer.observe(target);
     if(target!==sentinel)observer.observe(sentinel);
@@ -101,7 +103,7 @@ export function ProfileDirectory({catalog}:{catalog:ProfileDirectoryCatalog}) {
           </FilterChip>)}</FilterGroup>
       </CatalogControls.Left></CatalogControls.Middle>
       <CatalogControls.Bottom><CatalogCounter count={data?.filtered??0} total={data?.total??0} entityLabel={t('characters')}
-        formatString={(count,total)=><span>{t('Characters')}: <strong>{formatNumber(count,locale)}</strong> {t('of')} <strong>{formatNumber(total,locale)}</strong></span>}/>
+        formatString={(count,total)=>error?<span>{t('Data unavailable','Данные недоступны')}</span>:<span>{t('Characters')}: <strong>{formatNumber(count,locale)}</strong> {t('of')} <strong>{formatNumber(total,locale)}</strong></span>}/>
         <div className={styles.filterActions}>
           {hasFilters&&<Button size="sm" variant="secondary" onClick={()=>update({q:'',region:undefined,role:undefined,element:undefined})}>{t('Reset filters')}</Button>}</div>
       </CatalogControls.Bottom>
@@ -116,9 +118,8 @@ export function ProfileDirectory({catalog}:{catalog:ProfileDirectoryCatalog}) {
           {value:'builds',label:t('Builds: most → fewest'),dividerBefore:true},
           {value:'builds-asc',label:t('Builds: fewest → most')},
         ]}/></header>
-      {loading?<LoadingState message={t('Loading profiles…')}/>:error?<EmptyState title={t('Could not load profiles')}
-        description={t('Please try again.')} action={<Button variant="secondary" onClick={()=>setRetry(value=>value+1)}>{t('Retry')}</Button>}/>
-        :!data?.available?<EmptyState title={t('Profiles are unavailable')} description={t('The profile database is not connected.')}/>
+      {loading?<LoadingState message={t('Loading profiles…')}/>:error?<ApiFailureState failure={error} locale={locale} onRetry={()=>setRetry(value=>value+1)}/>
+        :!data?.available?<ApiFailureState failure="unavailable" locale={locale}/>
         :!data.entries.length?<EmptyState title={hasFilters?t('No matching profiles'):t('No saved builds yet')}
           description={hasFilters?t('Try another nickname, UID or filter.'):t('Import your .tofbuild and save your first build from the card.')}
           action={hasFilters?<Button variant="secondary" onClick={()=>update({q:'',region:undefined,role:undefined,element:undefined,offset:0})}>{t('Reset filters')}</Button>:<Link href="/tools/build/" className={styles.ownCard}>{t('Open Build card')}</Link>}/>
@@ -142,7 +143,7 @@ export function ProfileDirectory({catalog}:{catalog:ProfileDirectoryCatalog}) {
             </Hint><small>{formatNumber(player.profiles.length,locale)} {t(player.profiles.length===1?'build':'builds','билд.')}</small></div>
           </div>)}</div>
         </div><footer className={styles.pagination}><span>{formatNumber(query.offset+1,locale)}–{formatNumber(query.offset+data.entries.length,locale)} {t('of')} {formatNumber(data.filtered,locale)}</span>
-          <div ref={moreRef} className={styles.loadMore} aria-hidden={!loadingMore&&!moreError}>{loadingMore?<Spinner size="sm" aria-label={t('Loading more profiles')}/>:moreError?<Button variant="ghost" size="sm" onClick={()=>{setMoreState(null);setMoreAttempt(value=>value+1);}}>{t('Retry loading')}</Button>:null}</div>
+          <div ref={moreRef} className={styles.loadMore} aria-hidden={!loadingMore&&!moreError}>{loadingMore?<Spinner size="sm" aria-label={t('Loading more profiles')}/>:moreError?<ApiFailureState failure={moreState?.failure??'unknown'} locale={locale} onRetry={()=>{setMoreState(null);setMoreAttempt(value=>value+1);}}/>:null}</div>
         </footer></>}
     </section>
   </div>;

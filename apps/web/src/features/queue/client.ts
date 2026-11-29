@@ -3,6 +3,9 @@
  * files, build imports and profile saves answer with a job; the page polls it until it finishes.
  */
 import type {QueueBoard,QueueJob,QueueKind} from '@tof-hub/contracts';
+import {QUEUE_DELIVERY_PROTOCOL,type QueueDeliveryReceipt} from '@tof-hub/contracts';
+import {ApiRequestError,readApiResponse} from '@/lib/api-response';
+import {apiFailureCopy} from '@/lib/api-failure-copy';
 
 export {QUEUE_KINDS,type QueueBoard,type QueueJob,type QueueKind,type QueueState} from '@tof-hub/contracts';
 
@@ -38,6 +41,8 @@ export async function submitJob(url:string,init:RequestInit):Promise<QueueJob> {
   const body=await response.json().catch(()=>null) as (QueueJob&{message?:unknown})|null;
   if(!response.ok||!body?.id) {
     const {message:raw,statusCode:_statusCode,error:_error,...data}=(body??{}) as Record<string,unknown>;
+    if(response.headers.get('x-tof-maintenance')==='1'||data.code==='MAINTENANCE'||
+      (_error&&typeof _error==='object'&&'code' in _error&&_error.code==='MAINTENANCE'))throw new ApiRequestError('maintenance',response.status);
     const message=Array.isArray(raw)?raw.join('; '):typeof raw==='string'?raw:'';
     throw new QueueError(message||`HTTP ${response.status}`,response.status,data);
   }
@@ -48,14 +53,40 @@ export async function submitJob(url:string,init:RequestInit):Promise<QueueJob> {
 export async function fetchJob(id:string,signal?:AbortSignal):Promise<QueueJob|null> {
   const response=await fetch(`/api/v1/queue/jobs/${encodeURIComponent(id)}`,{cache:'no-store',signal});
   if(response.status===404)return null;
-  if(!response.ok)throw new QueueError(`HTTP ${response.status}`,response.status);
-  return response.json() as Promise<QueueJob>;
+  return readApiResponse<QueueJob>(response);
 }
 
 async function fetchJobDelivery<T>(id:string,signal?:AbortSignal):Promise<T> {
-  const response=await fetch(`/api/v1/queue/jobs/${encodeURIComponent(id)}/delivery`,{cache:'no-store',signal});
-  if(!response.ok)throw new QueueError(`HTTP ${response.status}`,response.status);
-  return response.json() as Promise<T>;
+  const url=`/api/v1/queue/jobs/${encodeURIComponent(id)}/delivery`;
+  const response=await fetch(url,{cache:'no-store',signal,headers:{'X-ToF-Delivery-Receipt':'1'}});
+  const result=await readApiResponse<T|QueueDeliveryReceipt<T>>(response);
+  if(result&&typeof result==='object'&&'protocol' in result&&result.protocol===QUEUE_DELIVERY_PROTOCOL&&'receipt' in result&&typeof result.receipt==='string'&&'data' in result) {
+    // The browser already has the parsed result. A lost acknowledgement leaves
+    // the existing bounded private delivery available, never creates a new job.
+    void fetch(url+'/ack',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({receipt:result.receipt})}).catch(()=>{});
+    return result.data;
+  }
+  return result as T; // Compatible with a node/client from the prior release.
+}
+
+function pollDelay(ms:number,signal?:AbortSignal) {
+  return new Promise<void>((resolve,reject)=>{
+    if(signal?.aborted){reject(signal.reason);return;}
+    const abort=()=>{window.clearTimeout(timer);reject(signal?.reason);};
+    const timer=window.setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve();},ms);
+    signal?.addEventListener('abort',abort,{once:true});
+  });
+}
+async function retryQueueRead<T>(read:()=>Promise<T>,signal?:AbortSignal):Promise<T> {
+  const started=Date.now();let failures=0;
+  for(;;) {
+    try {return await read();}
+    catch(error) {
+      const transient=error instanceof TypeError||error instanceof SyntaxError||(error instanceof ApiRequestError&&((error.status??0)>=500||error.status===429));
+      if(signal?.aborted||!transient||Date.now()-started>=5*60_000)throw error;
+      await pollDelay(Math.min(10_000,POLL_MS*2**Math.min(failures++,3)),signal);
+    }
+  }
 }
 
 /** Polls the job until it finishes; `onUpdate` sees every state. Resolves with the result, throws the job's error. */
@@ -63,13 +94,10 @@ export async function waitForJob<T>(job:QueueJob,onUpdate?:(job:QueueJob)=>void,
   let current:QueueJob|null=job;
   for(;;) {
     onUpdate?.(current);
-    if(current.state==='complete')return current.deliveryAvailable?fetchJobDelivery<T>(job.id,signal):current.result as T;
+    if(current.state==='complete')return current.deliveryAvailable?retryQueueRead(()=>fetchJobDelivery<T>(job.id,signal),signal):current.result as T;
     if(current.state==='failed')throw new QueueError(current.error?.message??'The operation failed',current.error?.status??500,current.error?.data);
-    await new Promise<void>((resolve,reject)=>{
-      const timer=window.setTimeout(resolve,POLL_MS);
-      signal?.addEventListener('abort',()=>{window.clearTimeout(timer);reject(signal.reason);},{once:true});
-    });
-    current=await fetchJob(job.id,signal);
+    await pollDelay(POLL_MS,signal);
+    current=await retryQueueRead(()=>fetchJob(job.id,signal),signal);
     if(!current)throw new QueueError('The job is no longer known to the server',404);
   }
 }
@@ -81,8 +109,7 @@ export async function runQueued<T>(url:string,init:RequestInit,onUpdate?:(job:Qu
 
 export async function fetchBoard(signal?:AbortSignal):Promise<QueueBoard> {
   const response=await fetch('/api/v1/queue',{cache:'no-store',signal});
-  if(!response.ok)throw new QueueError(`HTTP ${response.status}`,response.status);
-  return response.json() as Promise<QueueBoard>;
+  return readApiResponse<QueueBoard>(response);
 }
 
 /** "about 40 s", "about 2 min". */
@@ -98,6 +125,7 @@ export function formatWait(ms:number,ru:boolean):string {
  * in the page language, otherwise the server's message or `fallback`.
  */
 export function queueMessage(error:unknown,ru:boolean,fallback:string):string {
+  if(error instanceof ApiRequestError||error instanceof TypeError)return apiFailureCopy(error instanceof ApiRequestError?error.failure:'unknown',ru?'ru':'en').description;
   if(error instanceof QueueError) {
     const code=error.data.code;
     const minutes=Math.max(1,Math.ceil(Number(error.data.retryAfter??60)/60));
@@ -115,5 +143,6 @@ export function queueMessage(error:unknown,ru:boolean,fallback:string):string {
     return ru?'Слишком много запросов. Повторите позже.':'Too many requests. Retry later.';
   }
   if(error instanceof QueueError&&error.status===503&&/queue is full/i.test(error.message))return ru?'Очередь заполнена, попробуйте через минуту.':'The queue is full, try again in a minute.';
+  if(error instanceof QueueError&&(error.status>=500||error.status<300))return apiFailureCopy(error.status===503?'unavailable':'unknown',ru?'ru':'en').description;
   return error instanceof Error&&error.message?error.message:fallback;
 }

@@ -31,23 +31,25 @@ export function QueueStatus({job,locale,className}:{job:QueueJob|null;locale:Loc
     void load();
     return ()=>{live=false;controller.abort();window.clearTimeout(timer);};
   },[]);
-  const active=job&&(job.state==='queued'||job.state==='processing')?job:null;
+  const active=job&&['queued','processing','projecting'].includes(job.state)?job:null;
   // A job sent from another tool page of this browser: the board marks the viewer's own rows.
-  const mine=!active?board?.active.find(item=>item.mine&&(item.state==='queued'||item.state==='processing'))??null:null;
+  const mine=!active?board?.active.find(item=>item.mine&&['queued','processing','projecting'].includes(item.state))??null:null;
   const waiting=board?.active.filter(item=>item.state==='queued').length??0;
-  const typical=active?.estimateMs??(mine?board?.averageMs[mine.kind]??null:null);
+  const typical=active?.state==='projecting'||mine?.state==='projecting'?null:active?.estimateMs??(mine?board?.averageMs[mine.kind]??null:null);
   const kind=active?.kind??mine?.kind;
   const label=kind?queueKindLabel(kind,locale):null;
   const ahead=active?Math.max(0,active.position-1):mine?Math.max(0,mine.position-1):0;
   const statusText=(position:number,aheadCount:number,mineQueue=false)=>aheadCount>0
     ?fillText(t(mineQueue?'My queue #{0}, {1} ahead of you':'Queue #{0}, {1} ahead of you',mineQueue?'Моя очередь №{0}, перед вами {1}':'Очередь №{0}, перед вами {1}'),[position,aheadCount])
     :fillText(t(mineQueue?'My queue #{0}; you are next':'Queue #{0}; you are next',mineQueue?'Моя очередь №{0}; вы следующие':'Очередь №{0}; вы следующие'),[position]);
-  const text=active
+  const text=active?.state==='projecting'||mine?.state==='projecting'?t('Rankings are being updated', 'Рейтинг обновляется'):active
     ?active.state==='processing'
       ?t('Processing…','Обрабатывается…')
       :statusText(active.position,ahead)
     :mine?statusText(mine.position,ahead,true)
     :board?waiting?fillText(t('In queue: {0}','В очереди: {0}'),[waiting])
+      :board.active.some(item=>item.state==='processing')?t('Processing…','Обрабатывается…')
+      :board.active.some(item=>item.state==='projecting')?t('Rankings are being updated', 'Рейтинг обновляется')
       :t('Queue is empty','Очередь пуста')
     :t('Queue','Очередь');
   const busy=!!active||!!mine;

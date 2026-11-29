@@ -8,6 +8,8 @@ import { PULL_DC_COST } from '@tof-hub/game-domain';
 import { formatServerDisplay, resolvePlayerServer } from '@tof-hub/contracts';
 import { Button, EmptyState, type ProfileAvatarImage } from '@tof-hub/ui';
 import { useLocale } from '@/lib/i18n';
+import {ApiFailureState} from '@/components/site-shell/api-failure-state';
+import {apiFailure,readApiResponse,type ApiFailure} from '@/lib/api-response';
 import type { PlayerRegion } from '../dev-players-data';
 import { readImportedProfileIds } from '../import/imported-profiles';
 import { WISH_TRANSLATIONS } from '../wish-i18n';
@@ -144,18 +146,19 @@ export function WishPlayersView() {
   const [players, setPlayers] = useState<WishPlayerRow[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<ApiFailure|null>(null);
   useEffect(() => () => { credential.current = ''; request.current?.abort(); }, []);
 
   const lock = useCallback(() => {
     request.current?.abort(); request.current = null; credential.current = '';
-    setPlayers(null); setBusy(false);
+    setPlayers(null); setBusy(false); setFailed(null);
   }, []);
 
   const loadPlayers = useCallback(async () => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    setBusy(true); setLoadError(null);
+    setBusy(true); setFailed(null); setLoadError(null);
     try {
       const response = await fetch('/api/v1/wish/players', {
         headers: { 'x-admin-key': credential.current }, cache: 'no-store', credentials: 'omit', redirect: 'error',
@@ -165,8 +168,7 @@ export function WishPlayersView() {
       if (response.status === 401 || response.status === 403) {
         lock(); setLoadError(text('Access denied: check the admin key.', 'Доступ запрещён: проверьте ключ администратора.')); return;
       }
-      if (!response.ok) throw new Error('Wish players unavailable');
-      const body = await response.json() as { data: CommunityPlayerResponse[] };
+      const body = await readApiResponse<{data:CommunityPlayerResponse[]}>(response);
       if (request.current !== controller) return;
       const accessible = new Set(readImportedProfileIds());
       setPlayers(body.data.map((player) => toPlayerRow(player, accessible)));
@@ -354,6 +356,7 @@ export function WishPlayersView() {
       )}
 
       <WishHeader locale={locale} page="players" />
+      {failed && players !== null && <ApiFailureState failure={failed} locale={locale} onRetry={() => void loadPlayers()}/>}
 
       {players === null ? (
         <form onSubmit={unlock} className="max-w-md mx-auto p-5 rounded-lg bg-[var(--surface-inset)] border border-white/[0.09]">
@@ -376,6 +379,7 @@ export function WishPlayersView() {
             <p id="wish-players-admin-hint" className="text-[0.6875rem] text-[#a5a7af]">
               {text('Imported players are listed with the dev admin key. The key is kept in this tab only.', 'Импортированные игроки показываются по ключу администратора. Ключ хранится только в этой вкладке.')}
             </p>
+            {failed && <ApiFailureState failure={failed} locale={locale} onRetry={() => void loadPlayers()}/>}
             {loadError && <p role="alert" className="text-[0.6875rem] text-rose-300">{loadError}</p>}
             <Button type="submit">{busy ? text('Loading…', 'Загрузка…') : text('Unlock', 'Открыть')}</Button>
           </fieldset>

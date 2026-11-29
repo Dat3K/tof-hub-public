@@ -6,7 +6,8 @@ import React, { useEffect, useState } from 'react';
 import { useLocale } from '@/lib/i18n';
 import type { WishTallyData } from '@tof-hub/game-domain';
 import { EmptyState, LoadingState } from '@tof-hub/ui';
-import { ErrorState } from '@/components/site-shell';
+import {ApiFailureState} from '@/components/site-shell/api-failure-state';
+import {apiFailure,readApiResponse,type ApiFailure} from '@/lib/api-response';
 import { WishHeader } from '../components/wish-header';
 import { TallyBannerSelector } from './components/tally-banner-selector';
 import { TallyKpiCards } from './components/tally-kpi-cards';
@@ -19,7 +20,7 @@ export function WishTallyView() {
 
   const [tallyBanners, setTallyBanners] = useState<WishTallyData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState<ApiFailure|null>(null);
   const [selectedBannerId, setSelectedBannerId] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [attempt, setAttempt] = useState(0);
@@ -27,22 +28,20 @@ export function WishTallyView() {
   useEffect(() => {
     let cancelled = false;
     setIsLoading(true);
-    setLoadError(false);
+    setLoadError(null);
     fetch('/api/v1/wish/tally', { cache: 'no-store' })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Community tally request failed');
-        return response.json() as Promise<{ success: boolean; data: { banners: WishTallyData[] } }>;
-      })
+      .then(response => readApiResponse<{success:boolean;data:{banners:WishTallyData[]}}>(response))
       .then(({ data }) => {
         if (cancelled) return;
-        const banners = Array.isArray(data?.banners) ? data.banners : [];
+        if (!Array.isArray(data?.banners)) throw new Error('Invalid community tally response');
+        const banners = data.banners;
         setTallyBanners(banners);
         setSelectedBannerId((current) => banners.some((banner) => banner.banner.id === current)
           ? current
           : banners[0]?.banner.id ?? '');
       })
-      .catch(() => {
-        if (!cancelled) setLoadError(true);
+      .catch(error => {
+        if (!cancelled) setLoadError(apiFailure(error));
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -67,14 +66,7 @@ export function WishTallyView() {
       {isLoading ? (
         <LoadingState message={localeText(locale)('Loading real community data…', 'Загружаем реальные данные сообщества…')} />
       ) : loadError ? (
-        <ErrorState
-          title={localeText(locale)('Statistics unavailable', 'Статистика недоступна')}
-          message={localeText(locale)('Could not load community statistics.', 'Не удалось загрузить статистику сообщества.')}
-          onRetry={() => setAttempt((value) => value + 1)}
-          retryLabel={localeText(locale)('Try again', 'Повторить')}
-          homeHref="/tools/wish/"
-          homeLabel={localeText(locale)('Back to Wish Tracker')}
-        />
+        <ApiFailureState failure={loadError} locale={locale} onRetry={() => setAttempt(value => value + 1)}/>
       ) : !tallyData ? (
         <EmptyState
           title={localeText(locale)('No real data yet')}

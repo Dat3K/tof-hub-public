@@ -7,6 +7,8 @@ import {MmoProfileDirectoryQuerySchema,getServerById,type MmoProfileDirectoryQue
 import {PLAYER_ROLE_LABELS} from '@tof-hub/game-domain';
 import {useLocale} from '@/lib/i18n';
 import {localeText} from '@/lib/i18n/text';
+import {ApiRequestError,apiFailure,type ApiFailure} from '@/lib/api-response';
+import {ApiFailureState} from '@/components/site-shell/api-failure-state';
 import {formatDate,formatNumber} from '@/lib/i18n/format';
 import {Hint,Nickname} from '../../players/player-identity';
 import styles from '../profile-directory.module.css';
@@ -27,7 +29,7 @@ export function MmoProfileDirectory({catalog}:{catalog:Pick<MmoBuildCatalog,'rol
   },[urlQuery]);
   const [retry,setRetry]=useState(0),[pages,setPages]=useState(1);
   const key=`${query.q}|${query.role??''}|${retry}|${pages}`;
-  const [result,setResult]=useState<{key:string;data?:MmoProfileDirectoryResponse;error?:boolean}|null>(null);
+  const [result,setResult]=useState<{key:string;data?:MmoProfileDirectoryResponse;error?:ApiFailure}|null>(null);
   const loading=result?.key!==key,data=!loading?result?.data:undefined,error=!loading&&result?.error;
   const update=useCallback((patch:Partial<MmoProfileDirectoryQuery>)=>{
     const next=new URLSearchParams();
@@ -38,8 +40,8 @@ export function MmoProfileDirectory({catalog}:{catalog:Pick<MmoBuildCatalog,'rol
   useEffect(()=>{
     const controller=new AbortController();
     fetchMmoDirectory({q:query.q,role:query.role,offset:0,limit:Math.min(50,defaults.limit*pages)},controller.signal)
-      .then(data=>{if(!controller.signal.aborted)setResult({key,data});})
-      .catch(()=>{if(!controller.signal.aborted)setResult({key,error:true});});
+      .then(data=>{if(!data.available)throw new ApiRequestError('unavailable');if(!controller.signal.aborted)setResult({key,data});})
+      .catch(error=>{if(!controller.signal.aborted)setResult({key,error:apiFailure(error)});});
     return ()=>controller.abort();
   },[key]);
   const roles=MMO_PROFILE_ROLES.filter(role=>!query.role||query.role===role);
@@ -56,16 +58,15 @@ export function MmoProfileDirectory({catalog}:{catalog:Pick<MmoBuildCatalog,'rol
             {PLAYER_ROLE_LABELS[role][locale]}</FilterChip>)}</FilterGroup>
       </CatalogControls.Left></CatalogControls.Middle>
       <CatalogControls.Bottom><CatalogCounter count={data?.total??0} total={data?.total??0} entityLabel={t('characters')}
-        formatString={count=><span>{t('Characters')}: <strong>{formatNumber(count,locale)}</strong></span>}/>
+        formatString={count=>error?<span>{t('Data unavailable','Данные недоступны')}</span>:<span>{t('Characters')}: <strong>{formatNumber(count,locale)}</strong></span>}/>
         <div className={styles.filterActions}>{hasFilters&&<Button size="sm" variant="secondary" onClick={()=>update({q:'',role:undefined})}>{t('Reset filters')}</Button>}</div>
       </CatalogControls.Bottom>
     </CatalogControls>
     <section className={styles.board} aria-label={t('Public MMO builds')} aria-busy={loading}>
       <header className={styles.boardHead}><h2>{t('Public MMO builds')}</h2></header>
       {loading&&!result?.data?<LoadingState message={t('Loading MMO builds…')}/>
-        :error?<EmptyState title={t('Could not load MMO builds')} description={t('Please try again.')}
-          action={<Button variant="secondary" onClick={()=>setRetry(value=>value+1)}>{t('Retry')}</Button>}/>
-        :data&&!data.available?<EmptyState title={t('Builds are unavailable')} description={t('The profile database is not connected.')}/>
+        :error?<ApiFailureState failure={error} locale={locale} onRetry={()=>setRetry(value=>value+1)}/>
+        :data&&!data.available?<ApiFailureState failure="unavailable" locale={locale}/>
         :data&&!data.entries.length?<EmptyState title={hasFilters?t('No matching builds'):t('No public MMO builds yet')}
           description={hasFilters?t('Try another nickname, UID or role.'):t('Import your MMO .tofbuild and save it from the card.')}
           action={<Link href="/tools/build/mmo/" className={styles.ownCard}>{t('Open MMO card')}</Link>}/>

@@ -38,6 +38,9 @@ import {RankingResponseCache} from './response-cache';
 import {useVisibleTitanFrames} from './use-visible-titan-frames';
 import {includeOwnerEntries,useRankingOwner} from './use-ranking-owner';
 import {rememberBrowserOwner} from '../players/browser-owner';
+import {ApiRequestError,apiFailure,readApiResponse,type ApiFailure} from '@/lib/api-response';
+import {beginToolQuery,rankingAnalyticsQuery,registerRankingAnalyticsSlots,trackToolEvent} from '@/lib/site-analytics';
+import {ApiFailureState} from '@/components/site-shell/api-failure-state';
 import type {BuildCapture} from '@tof-hub/contracts';
 
 export interface RankingQueryState {board:RankingBoard;role:RankingRole;track:string;slot:string|null;region:string|null;
@@ -118,10 +121,9 @@ function copyFor(locale:BuildLocale) {
     expand:t('Show details'),collapse:t('Hide details'),
     emptyTitle:t('The rankings are waiting for uploads'),
     emptyText:t('Rankings fill as players upload build cards from the capture app. Each upload counts once per character; hidden profiles never appear.'),
-    unavailable:t('Rankings are not connected on this server yet.'),
     showExample:t('Show example'),hideExample:t('Hide example'),
     example:t('Example: the sample build card from Tools → Build, not a real upload.'),
-    upload:t('Upload your build'),loading:t('Loading rankings…'),error:t('Could not load the rankings.'),
+    upload:t('Upload your build'),loading:t('Loading rankings…'),
     total:t('Build GRV'),slots:t('Best known gear'),updated:t('Updated','Обновлено'),maxCsSeen:t('Max CS recorded'),
     uploadPlayers:t('Upload players (.tofplayers)').replace(SEALED_FILES.players.extension,`${SEALED_FILES.players.extension}, ${SEALED_FILES.build.extension}`),uploading:t('Uploading…'),
     uploadFailed:t('The players archive could not be imported'),
@@ -692,6 +694,7 @@ function parseCompare(value:string|undefined):{mode:CompareMode;pin:string|null}
   return value?{mode:'pin',pin:value.slice(0,64)}:{mode:'off',pin:null};
 }
 export function RankingView({catalog,initial,initialSearch='',initialCompare}:{catalog:RankingCatalog;initial:RankingQueryState;initialSearch?:string;initialCompare?:string}) {
+  useEffect(()=>registerRankingAnalyticsSlots(catalog.gear.map(item=>item.id)),[catalog]);
   const animationRoot=useRef<HTMLDivElement>(null);
   const {locale}=useLocale();
   const copy=useCopy(locale);
@@ -731,7 +734,7 @@ export function RankingView({catalog,initial,initialSearch='',initialCompare}:{c
   const buildInput=useRef<HTMLInputElement>(null);
   // Under All the weights dialog opens on the first non-Altered element of the catalog (its own picker switches).
   const defaultElement=Object.keys(catalog.elementIcons).find(element=>element!=='Altered')??'';
-  const [storedResult,setResult]=useState<{key:string;board:string;q:string;response:RankingResponse<GearTopEntry|PlayerTopEntry>|null;error:boolean}|null>(null);
+  const [storedResult,setResult]=useState<{key:string;board:string;q:string;response:RankingResponse<GearTopEntry|PlayerTopEntry>|null;error:ApiFailure|null}|null>(null);
   const [rankingAttempt,setRankingAttempt]=useState(0);
   // Search: the loaded board is narrowed at once; after a pause the server searches the whole board (players outside
   // the loaded top, former nicknames) and returns real ranks.
@@ -761,7 +764,7 @@ export function RankingView({catalog,initial,initialSearch='',initialCompare}:{c
   const board=JSON.stringify({...query,track:trackParam,version});
   const key=JSON.stringify({board,q:remoteSearch,slots:slotsParam});
   const cached=storedResult?.key!==key?cachedResponse(key):undefined;
-  const result=cached?{key,board,q:remoteSearch,response:cached,error:false}:storedResult;
+  const result=cached?{key,board,q:remoteSearch,response:cached,error:null}:storedResult;
 
   // The address bar mirrors the filters so a top can be shared; no navigation happens.
   useEffect(()=>{
@@ -817,21 +820,22 @@ export function RankingView({catalog,initial,initialSearch='',initialCompare}:{c
   };
   useEffect(()=>{
     const cached=cachedResponse(key);
-    if(cached){setResult({key,board,q:remoteSearch,response:cached,error:false});return;}
+    if(cached){setResult({key,board,q:remoteSearch,response:cached,error:null});return;}
     const controller=new AbortController();
     // A replaced effect (including Strict Mode's mount check) must not start another HTTP request.
-    void Promise.resolve().then(()=>controller.signal.aborted?null:fetch(pageUrl(0),{signal:controller.signal,cache:'no-store'}))
-      .then(response=>{if(!response)return null;if(!response.ok)throw new Error(`Ranking API returned ${response.status}`);return response.json() as Promise<RankingResponse<GearTopEntry|PlayerTopEntry>>;})
-      .then(response=>{if(!response||controller.signal.aborted)return;storeResponse(key,response);setResult({key,board,q:remoteSearch,response,error:false});})
+    let finish:ReturnType<typeof beginToolQuery>|undefined;
+    void Promise.resolve().then(()=>{if(controller.signal.aborted)return null;const url=pageUrl(0);finish=beginToolQuery('ranking',rankingAnalyticsQuery(url));return fetch(url,{signal:controller.signal,cache:'no-store'});})
+      .then(response=>response?readApiResponse<RankingResponse<GearTopEntry|PlayerTopEntry>>(response):null)
+      .then(response=>{if(!response||controller.signal.aborted)return;if(!response.available)throw new ApiRequestError('unavailable');finish?.('success');storeResponse(key,response);setResult({key,board,q:remoteSearch,response,error:null});})
       // A failed API request is not an empty database and must not enter the response cache.
-      .catch(()=>{if(!controller.signal.aborted)setResult({key,board,q:remoteSearch,response:null,error:true});});
-    return ()=>controller.abort();
+      .catch(error=>{if(!controller.signal.aborted){finish?.('error');setResult({key,board,q:remoteSearch,response:null,error:apiFailure(error)});}});
+    return ()=>{controller.abort();finish?.('abort');};
     // pageUrl reads exactly these values.
   },[key,board,query.board,query.role,query.region,query.slot,trackParam,remoteSearch,slotsParam,rankingAttempt]);
 
   // Endless board (2026-10-08): the next LIMIT rows load quietly once the row LOAD_AHEAD from the end shows up. A row is
   // watched rather than a margin below the list: a rootMargin does not reach past a scrolling ancestor of the page.
-  const [moreState,setMoreState]=useState<{key:string;status:'loading'|'error'|'idle'}|null>(null);
+  const [moreState,setMoreState]=useState<{key:string;status:'loading'|'error'|'idle';failure?:ApiFailure}|null>(null);
   const [moreAttempt,setMoreAttempt]=useState(0);
   const loadingMore=moreState?.key===key&&moreState.status==='loading';
   const moreError=moreState?.key===key&&moreState.status==='error';
@@ -856,7 +860,10 @@ export function RankingView({catalog,initial,initialSearch='',initialCompare}:{c
   const roleSwitch=<ModeSwitcher className={styles.roleSwitch} value={query.role} onChange={role=>update({role})} ariaLabel={copy.role} dataAttribute="data-role"
           options={RANKING_ROLE_OPTIONS.map(({value,variant})=>{const option=ROLE_FILTER_OPTIONS.find(item=>item.id===variant);
             return {value,label:copy[value],tone:variant,icon:option?.iconPath?gameAsset(option.iconPath):undefined};})}/>;
-  const update=(next:Partial<RankingQueryState>)=>{collapseAll();setQuery(current=>({...current,...next}));
+  const update=(next:Partial<RankingQueryState>)=>{collapseAll();
+    const eventNames:Record<string,string>={board:'ranking_mode_change',role:'ranking_mode_change',track:'ranking_track_change',region:'ranking_region_change',slot:'ranking_slot_change',verified:'ranking_filter_change',sort:'ranking_sort_change',dataset:'ranking_filter_change'};
+    for(const [field,value] of Object.entries(next))if(eventNames[field]&&value!==query[field as keyof RankingQueryState])trackToolEvent(eventNames[field],{...rankingAnalyticsQuery(pageUrl(0)),[field]:value,action:field});
+    setQuery(current=>({...current,...next}));
     // A pinned piece or player belongs to its board; another board compares with its own best.
     const datasetChanged='dataset' in next&&next.dataset!==query.dataset;
     if(datasetChanged)setExample(false);
@@ -929,19 +936,19 @@ export function RankingView({catalog,initial,initialSearch='',initialCompare}:{c
       requested=true;observer.disconnect();setMoreState({key,status:'loading'});
       const forKey=key;
       fetch(pageUrl(loadedCount),{cache:'no-store',signal:controller.signal})
-        .then(response=>{if(!response.ok)throw new Error('Ranking page failed');return response.json() as Promise<RankingResponse<GearTopEntry|PlayerTopEntry>>;})
+        .then(response=>readApiResponse<RankingResponse<GearTopEntry|PlayerTopEntry>>(response))
         .then(page=>{
           if(controller.signal.aborted)return;
-          if(!page.available||!page.entries.length)throw new Error('Ranking page unavailable');
+          if(!page.available)throw new ApiRequestError('unavailable');
           setResult(current=>{
           if(!current||current.key!==forKey||!current.response)return current;
-          const response={...current.response,entries:[...current.response.entries,...page.entries]};
+          const response={...current.response,...(!page.entries.length?{total:loadedCount}:{}),entries:[...current.response.entries,...page.entries]};
           storeResponse(forKey,response);
           return {...current,response};
           });
           setMoreState({key:forKey,status:'idle'});
         })
-        .catch(()=>{if(!controller.signal.aborted)setMoreState({key:forKey,status:'error'});});
+        .catch(error=>{if(!controller.signal.aborted)setMoreState({key:forKey,status:'error',failure:apiFailure(error)});});
     },{rootMargin:'200px 0px'});
     observer.observe(target);
     if(target!==sentinel)observer.observe(sentinel);
@@ -1055,7 +1062,7 @@ export function RankingView({catalog,initial,initialSearch='',initialCompare}:{c
       </CatalogControls.Middle>
       <CatalogControls.Bottom className={styles.statusBar}>
         <CatalogCounter count={shownCount} total={totalCount} entityLabel={query.board==='gear'?copy.items:copy.playersCount}
-          formatString={(count,total,label)=><span>{copy.showing} <strong className={styles.counterNumber}>{count}</strong> {copy.of} <strong className={styles.counterNumber}>{total}</strong> {label}</span>}/>
+          formatString={(count,total,label)=>result?.error?<span>{copy.t('Data unavailable','Данные недоступны')}</span>:<span>{copy.showing} <strong className={styles.counterNumber}>{count}</strong> {copy.of} <strong className={styles.counterNumber}>{total}</strong> {label}</span>}/>
         <span className={styles.barActions} onFocusCapture={revealHorizontalFocus}>
           {me.owner&&!query.dataset&&<button type="button" className={styles.barButton} data-tone="me" aria-pressed={me.active} aria-busy={me.status==='loading'} data-busy={me.status==='loading'||undefined} data-hint={copy.t('Show my place in this ranking','Показать моё место в этом рейтинге')} onClick={()=>{if(me.active){me.hide();return;}setSearch('');setUrlSearch('');me.reveal();setRevealAttempt(value=>value+1);}}><RailGlyph name="user"/>{copy.t('Me','Я')}</button>}
           <button type="button" className={styles.barButton} data-tone="update" aria-haspopup="dialog" disabled={uploading} onClick={()=>setRailDialog('update')}><RailGlyph name="help"/>{copy.t('Update data','Обновить данные')}</button>
@@ -1076,6 +1083,10 @@ export function RankingView({catalog,initial,initialSearch='',initialCompare}:{c
           onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void uploadPlayers(file,'build');}}/>
       </CatalogControls.Bottom>
     </CatalogControls>
+    {result?.key===key&&result.response?.updating&&<p className={styles.muted} role="status">
+      {copy.t('Rankings are being updated','Рейтинг обновляется')}{' '}
+      <Button size="sm" variant="ghost" onClick={()=>{responseCache.clear();setRankingAttempt(value=>value+1);}}>{copy.t('Refresh','Обновить')}</Button>
+    </p>}
     <section className={styles.board} aria-live="polite" aria-busy={loading}>
       <div className={styles.boardHead}>{!allTracks&&<TrackIcon track={track}/>}<h2>{query.dataset==='pioneer'?`${localeText(locale)('Pioneer')} · `:''}{allTracks?(query.board==='players'?(query.dataset==='pioneer'?copy.allServersElements:copy.allPlayersElements):copy.allElements):trackLabel(track,locale)}{query.board==='gear'&&query.slot?` · ${catalog.gear.find(item=>item.id===query.slot)?.name[locale]??''}`:''}</h2>
         {databaseEmpty&&!loading&&!query.dataset&&<Button size="sm" variant="ghost" aria-pressed={example} onClick={()=>{collapseAll();setExample(value=>!value);}}>{example?copy.hideExample:copy.showExample}</Button>}
@@ -1100,13 +1111,15 @@ export function RankingView({catalog,initial,initialSearch='',initialCompare}:{c
       {showExample&&<p className={styles.exampleNote}>{copy.example}</p>}
       <RankUrlContext.Provider value={rankUrls}><CompareContext.Provider value={compareApi}><OwnPlayerContext.Provider value={me.active&&!query.dataset?me.owner?.uid??null:null}>
       {loading?<LoadingState message={copy.loading}/>:
+        result?.error?<ApiFailureState failure={result.error} locale={locale} onRetry={()=>setRankingAttempt(value=>value+1)}/>:
         query.board==='gear'&&gearShown.length?<GearTable entries={deferredGear.slice(0,shownRows)} track={track} showTrack genericIdeal={allTracks} catalog={catalog} locale={locale} copy={copy} open={open} toggle={toggleOpen}/>:
         query.board==='players'&&playersShown.length?<PlayerTable entries={deferredPlayers.slice(0,shownRows)} track={track} showTrack genericIdeal={allTracks} catalog={catalog} locale={locale} copy={copy} open={open} toggle={toggleOpen}/>:
-        <EmptyState title={result?.error?copy.t('Ranking temporarily unavailable','Рейтинг временно недоступен'):query.verified?copy.t('No verified matches','Нет совпадений с галочкой'):copy.emptyTitle} description={<>{result?.error?copy.t('The API is unavailable or still starting. Retry once it is ready.','API недоступен или ещё запускается. Повторите загрузку после запуска.'):query.verified?copy.t('Turn off Verified only or change the filters. Original GRV places are preserved.','Выключите «Только verified» или измените фильтры. Исходные места по GRV сохраняются.'):copy.emptyText}{result?.response?.available===false?<><br/>{copy.unavailable}</>:null}{result?.error?<><br/>{copy.error}</>:null}</>}
-          action={result?.error?<Button onClick={()=>setRankingAttempt(value=>value+1)}>{copy.t('Retry loading','Повторить загрузку')}</Button>:<Link className={styles.uploadLink} href="/tools/build/">{copy.upload}</Link>}/>}
+        <EmptyState title={databaseEmpty?copy.emptyTitle:query.board==='players'?copy.t('No players found','Игроки не найдены'):copy.t('No gear found','Экипировка не найдена')}
+          description={databaseEmpty?copy.emptyText:query.verified?copy.t('No verified entries match these filters. Turn off Verified only or change the filters.','По выбранным фильтрам нет подтверждённых записей. Выключите «Только verified» или измените фильтры.'):copy.t('No entries match these filters. Try another search or change the filters.','По выбранным фильтрам нет записей. Измените поисковый запрос или фильтры.')}
+          action={databaseEmpty?<Link className={styles.uploadLink} href="/tools/build/">{copy.upload}</Link>:<Button variant="secondary" onClick={()=>{setSearch('');setUrlSearch('');update({region:null,slot:null,track:ALL_TRACKS,verified:false});}}>{copy.t('Reset filters','Сбросить фильтры')}</Button>}/>}
       </OwnPlayerContext.Provider></CompareContext.Provider></RankUrlContext.Provider>
     {/* Next page loads when the row LOAD_AHEAD from the end (or this marker) shows up. */}
-      <div ref={moreRef} className={styles.loadMore} aria-hidden={!loadingMore&&!moreError}>{loadingMore?<Spinner size="sm"/>:moreError?<Button size="sm" variant="ghost" onClick={()=>{setMoreState(null);setMoreAttempt(value=>value+1);}}>{copy.t('Retry loading','Повторить загрузку')}</Button>:null}</div>
+      <div ref={moreRef} className={styles.loadMore} aria-hidden={!loadingMore&&!moreError}>{loadingMore?<Spinner size="sm"/>:moreError?<ApiFailureState failure={moreState?.failure??'unknown'} locale={locale} onRetry={()=>{setMoreState(null);setMoreAttempt(value=>value+1);}}/>:null}</div>
     </section>
   </div></BuildInspection></ResistanceIconsContext.Provider></RoleContext.Provider>;
 }

@@ -5,6 +5,8 @@ import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {Button,Collapsible,LoadingState} from '@tof-hub/ui';
 import {useLocale} from '@/lib/i18n';
+import {apiFailure,type ApiFailure} from '@/lib/api-response';
+import {ApiFailureState} from '@/components/site-shell/api-failure-state';
 import {resolvePlayerServer} from '@tof-hub/contracts';
 import {fetchBoard,fetchJob,formatWait,rememberedJobs,type QueueBoard,type QueueJob,type QueueKind,type QueueState} from './client';
 import { queueKindLabel, queueStateLabel } from './labels';
@@ -12,7 +14,7 @@ import {formatDate} from '@/lib/i18n/format';
 import type {Locale} from '@tof-hub/i18n';
 
 const BOARD_POLL_MS=3000;
-const STATE_TONE:Record<QueueState,string>={queued:'text-amber-200',processing:'text-sky-200',complete:'text-emerald-300',failed:'text-rose-300'};
+const STATE_TONE:Record<QueueState,string>={queued:'text-amber-200',processing:'text-sky-200',projecting:'text-sky-200',complete:'text-emerald-300',failed:'text-rose-300'};
 
 function RegionBadge({region}:{region:string}) {
   return (
@@ -244,7 +246,8 @@ export function QueueView() {
   const {locale}=useLocale();
   const ru=locale==='ru',t=localeText(locale);
   const [board,setBoard]=useState<QueueBoard|null>(null);
-  const [failed,setFailed]=useState(false);
+  const [failed,setFailed]=useState<ApiFailure|null>(null);
+  const [attempt,setAttempt]=useState(0);
   const [mine,setMine]=useState<QueueJob[]|null>(null);
 
   useEffect(()=>{
@@ -254,25 +257,28 @@ export function QueueView() {
       try {
         const [next,own]=await Promise.all([fetchBoard(controller.signal),
           Promise.all(rememberedJobs().map(item=>fetchJob(item.id,controller.signal).catch(()=>null)))]);
-        setBoard(next);setFailed(false);setMine(own.filter((job):job is QueueJob=>!!job));
-      } catch {if(!controller.signal.aborted)setFailed(true);}
+        if(controller.signal.aborted)return;
+        setBoard(next);setFailed(null);setMine(own.filter((job):job is QueueJob=>!!job));
+      } catch(error) {if(!controller.signal.aborted)setFailed(apiFailure(error));}
       if(!controller.signal.aborted)timer=window.setTimeout(load,BOARD_POLL_MS);
     };
     void load();
     return ()=>{controller.abort();window.clearTimeout(timer);};
-  },[]);
+  },[attempt]);
 
   const waiting=board?.active.filter(job=>job.state==='queued').length??0;
+  const running=board?.active.filter(job=>job.state==='processing')??[];
   return <main className="info-ui min-h-screen bg-[#0b0d13] px-4 pb-12 pt-4 text-[#e8e6e5] md:px-8">
     <div className="mx-auto max-w-5xl">
       <header className="mb-5 mt-3 border-l-2 border-sky-400/70 pl-4">
         <p className="text-[0.6875rem] font-bold tracking-[0.23em] text-sky-300">{t('TOOLS / QUEUE')}</p>
         <h1 className="mt-1 text-3xl font-black tracking-tight text-white md:text-4xl">{t('Processing queue')}</h1>
-        <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-300">{t(
-          'Imports and saved builds run here, one at a time. Follow your action here or on the page that sent it.')}</p>
+        <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-300">{(board?.limits.maxRunning??1)>1
+          ?t('Different types run in parallel; one operation at a time per type.','Разные типы выполняются параллельно; по одной операции каждого типа.')
+          :t('Imports and saved builds run here, one at a time. Follow your action here or on the page that sent it.')}</p>
       </header>
 
-      {failed&&!board&&<p role="alert" className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">{t('The queue is unavailable: the server is not connected.')}</p>}
+      {failed&&<ApiFailureState failure={failed} locale={locale} onRetry={()=>setAttempt(value=>value+1)}/>}
       {!board&&!failed&&<LoadingState/>}
 
       {board&&<>
@@ -280,8 +286,9 @@ export function QueueView() {
           <div className="rounded-lg border border-white/10 bg-[var(--surface-panel)] px-3 py-2"><p className="text-xs text-slate-400">{t('Waiting')}</p>
             <p className="mt-0.5 text-xl font-bold text-white">{waiting}<span className="text-sm font-normal text-slate-400"> / {board.limits.maxWaiting}</span></p></div>
           <div className="rounded-lg border border-white/10 bg-[var(--surface-panel)] px-3 py-2"><p className="text-xs text-slate-400">{t('Processing now')}</p>
-            <p className="mt-0.5 text-sm font-semibold text-sky-200">{(()=>{const job=board.active.find(item=>item.state==='processing');return job?`№${job.seq} · ${label(job.kind,locale)}`:t('Nothing');})()}</p></div>
-          <div className="rounded-lg border border-white/10 bg-[var(--surface-panel)] px-3 py-2"><p className="text-xs text-slate-400">{t('Average time')}</p>
+            <ul className="mt-0.5 text-sm font-semibold text-sky-200">{running.map(job=><li key={job.seq}>{`№${job.seq} · ${label(job.kind,locale)}`}</li>)}{!running.length&&<li>{t('Nothing')}</li>}</ul>
+            {(board.limits.maxRunning??1)>1&&<p className="mt-1 text-xs text-slate-400">{fillText(t('Up to {0} at once; one per type.','Одновременно до {0}; по одному каждого типа.'),[board.limits.maxRunning!])}</p>}</div>
+          <div className="rounded-lg border border-white/10 bg-[var(--surface-panel)] px-3 py-2"><p className="text-xs text-slate-400">{t('Average completion time','Средний полный цикл')}</p>
             <ul className="mt-0.5 text-xs leading-5 text-slate-300">{(Object.entries(board.averageMs) as [QueueKind,number][]).map(([kind,ms])=><li key={kind}>{label(kind,locale)}: {formatWait(ms,ru)}</li>)}
               {!Object.keys(board.averageMs).length&&<li className="text-slate-500">{t('No finished jobs yet.')}</li>}</ul></div>
         </section>
