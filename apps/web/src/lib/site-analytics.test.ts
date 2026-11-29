@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {analyticsPageview,siteAnalyticsConfig} from './site-analytics';
+import {analyticsPageview,analyticsEvent,siteAnalyticsConfig} from './site-analytics';
 
 describe('site analytics privacy',()=>{
   const origin='https://tof.smilekritik.beer';
@@ -20,5 +20,12 @@ describe('site analytics privacy',()=>{
     expect(siteAnalyticsConfig(env)?.domains).toBe('tof.smilekritik.beer');
     expect(siteAnalyticsConfig({...env,NODE_ENV:'development'})).toBeNull();
     expect(siteAnalyticsConfig({...env,UMAMI_SCRIPT_URL:'javascript:alert(1)'})).toBeNull();
+  });
+  it('accepts only normalized event dimensions and drops private or arbitrary fields',()=>{
+    const event=analyticsEvent('ranking_query',{tool:'ranking',board:'players',region:'NA',search:true,q:'private name',uid:'1300500001',token:'secret',duration_ms:5});
+    expect(event).toEqual({name:'ranking_query',data:{tool:'ranking',board:'players',region:'NA',search:true,duration_ms:5}});
+    expect(analyticsEvent('unknown',{tool:'ranking'})).toBeNull();
+    const payload=analyticsPageview('event',{name:'ranking_query',data:{tool:'ranking',q:'secret'},url:'/tools/ranking/?q=secret'},origin);
+    expect(JSON.stringify(payload)).not.toContain('secret');
   });
 });
