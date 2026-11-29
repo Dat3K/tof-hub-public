@@ -90,9 +90,9 @@ describe('Durable notification worker and owner controls', () => {
     vi.stubEnv('TELEGRAM_MODE', 'controller'); vi.stubEnv('TELEGRAM_OWNER_ID', '1000017'); vi.stubEnv('TELEGRAM_BOT_TOKEN', 'test-token');
     vi.stubEnv('TELEGRAM_PREFERENCE_CACHE_PATH', '');
     state = { ...DEFAULT_NOTIFICATION_SETTINGS }; messages = new Map(); calls = []; updates = [];
-    pending = { id, seq: 1, event: queued, attempts: 0 };
+    pending = { id, seq: 1, event: {...queued,action:'build-profile'}, attempts: 0 };
     service = new NotificationsService(null);
-    const prisma = { notificationEvent: { findFirst: vi.fn(async () => pending), update: vi.fn(async () => {}),
+    const prisma = {queueJob:{findUnique:vi.fn(async()=>null)}, notificationEvent: { findFirst: vi.fn(async () => pending), update: vi.fn(async () => {}),
       updateMany: vi.fn(async () => {}), count: vi.fn(async () => 1) },
       notificationMessage: { findUnique: vi.fn(async ({ where }: any) => messages.get(where.id) ?? null),
         upsert: vi.fn(async ({ create }: any) => { messages.set(create.id, create); }), update: vi.fn(async () => {}) } };
@@ -103,6 +103,44 @@ describe('Durable notification worker and owner controls', () => {
     }) };
   });
   afterEach(() => { service.onModuleDestroy(); vi.unstubAllEnvs(); });
+  it('links a partial Players result to the Telegram archive and emits a separate error', async () => {
+    const sha256='a'.repeat(64),files=[{filename:'players-'+sha256+'.tofplayers',sha256,messageId:932}];
+    (service as any).store.prisma.notificationImportFile={findMany:vi.fn().mockResolvedValue(files)};
+    const record=vi.spyOn(service,'record').mockResolvedValue();
+    await service.finished({id,seq:9,kind:'players-import',ipHash:'b'.repeat(64),requestHash:sha256,startedAt:new Date()} as any,
+      {total:1000,stored:999,rejected:1},null);
+    expect(record).toHaveBeenCalledTimes(2);
+    const event=NotificationEventSchema.parse(record.mock.calls[1][0]);
+    expect(event).toMatchObject({category:'errors',code:'PLAYER_PROFILES_REJECTED',files:[{name:files[0].filename,sha256,messageId:932}]});
+    const text=notificationText(event);
+    expect(text).toContain(files[0].filename);expect(text).toContain('Telegram message: 932');
+    expect((service as any).store.prisma.notificationImportFile.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where:{kind:'players',environment:'local',sha256},
+    }));
+  });
+  it('deduplicates recovery errors across worker restarts and reports durable progress', async () => {
+    const store=(service as any).store;
+    store.prisma.notificationImportFile={findMany:vi.fn().mockResolvedValue([])};
+    store.prisma.queueJob={findUnique:vi.fn().mockResolvedValue({completedUnits:600,totalUnits:1000,attempts:2})};
+    const record=vi.spyOn(service,'record').mockResolvedValue();
+    const time=vi.spyOn(Date,'now').mockReturnValue(1_800_000);
+    try {
+      const job={id,seq:9,kind:'players-import',ipHash:'private-requester'} as any;
+      await service.importInterrupted(job,'LeaseExpired');
+      await service.importInterrupted(job,'LeaseExpired',true);
+      const events=record.mock.calls.map(([event])=>NotificationEventSchema.parse(event));
+      expect(events[0].id).toBe(events[1].id);
+      expect(events[1]).toMatchObject({progress:{completed:600,total:1000},attempt:2});
+      expect(notificationText(events[1])).toContain('Progress: 600/1000');
+      store.prisma.queueJob.findUnique.mockResolvedValue({completedUnits:600,totalUnits:1000,attempts:8,quarantinedAt:new Date()});
+      await service.importInterrupted(job,'LeaseExpired');
+      const paused=NotificationEventSchema.parse(record.mock.calls[2][0]);
+      expect(paused.id).not.toBe(events[0].id);
+      expect(paused.message).toContain('automatic retries have stopped');
+      expect(paused).toMatchObject({progress:{completed:600,total:1000},attempt:8});
+      expect(calls).toHaveLength(0);
+    } finally {time.mockRestore();}
+  });
   it('resumes multi-part feedback after a transport failure without resending acknowledged parts', async () => {
     pending.event = feedback;
     const send = (service as any).telegram.call;

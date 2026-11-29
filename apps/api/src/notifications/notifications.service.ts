@@ -12,6 +12,7 @@ import { feedbackNotificationTexts, notificationText, queueResultSummary } from 
 import { TelegramClient, TelegramFailure } from './telegram-client';
 import type { SealedFileKind } from '@tof-hub/contracts';
 import { NotificationImportFiles, type ImportFileOwner } from './notification-import-files';
+import {JobLeaseLostError,type JobUnit} from '../database/job-unit';
 
 interface TelegramUpdate { update_id: number; message?: { from?: { id: number }; chat: { id: number }; text?: string };
   callback_query?: { id: string; from: { id: number }; data?: string; message?: { message_id: number; chat: { id: number } } } }
@@ -72,12 +73,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
   onModuleDestroy() { this.stopped = true; for (const timer of this.timers) clearInterval(timer); }
 
-  async acceptedImport(kind: SealedFileKind, envelope: unknown, owner?: ImportFileOwner): Promise<void> {
+  async acceptedImport(kind: SealedFileKind, envelope: unknown, owner?: ImportFileOwner, jobUnit?:JobUnit): Promise<void> {
     if (!this.config.importFiles || this.config.mode === 'off') return;
     if (!this.store) throw new ServiceUnavailableException('Import file delivery storage is unavailable');
     // Await durable intake before game persistence. Telegram downtime itself never blocks an import.
-    try { await new NotificationImportFiles(this.store.prisma).add(kind, envelope, this.config.environment, owner); }
-    catch { throw new ServiceUnavailableException('Could not retain the verified import file; please retry'); }
+    try { await new NotificationImportFiles(this.store.prisma).add(kind, envelope, this.config.environment, owner, jobUnit); }
+    catch(error) { if(error instanceof JobLeaseLostError)throw error; throw new ServiceUnavailableException('Could not retain the verified import file; please retry'); }
   }
 
   /** Called inside the feedback transaction: save the response and its durable delivery together. */
@@ -127,12 +128,48 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       requester: job.ipHash.slice(0, 12), bytes });
   }
   async finished(job: StoredJob, result: unknown, error: JobError | null) {
+    const files=await this.importArchive(job);
     const event: NotificationEvent = { ...this.base('queue', 'queue.finished'), jobId: job.id, seq: job.seq,
       action: job.kind, requester: job.ipHash.slice(0, 12), state: error ? 'failed' : 'complete',
       durationMs: job.startedAt ? Date.now() - job.startedAt.getTime() : undefined,
-      ...queueResultSummary(job, result), ...(error ? { code: String(error.status), message: sanitizeErrorMessage(error.message).slice(0, 1000) } : {}) };
+      ...queueResultSummary(job, result), ...(files.length?{files}:{}),
+      ...(error ? { code: String(error.status), message: sanitizeErrorMessage(error.message).slice(0, 1000) } : {}) };
     await this.record(event);
     if (error) await this.record({ ...event, id: randomUUID(), category: 'errors', type: 'error', source: 'Tools Queue' });
+    else if(job.kind==='players-import'&&(event.counts?.rejected??0)>0)await this.record({...event,id:randomUUID(),category:'errors',type:'error',
+      source:'Players Import',code:'PLAYER_PROFILES_REJECTED',message:'Some profiles were rejected. Accepted profiles committed; use the archived file and import summary to investigate.'});
+  }
+  private async importArchive(job:StoredJob):Promise<NonNullable<NotificationEvent['files']>> {
+    if(this.config.mode==='off'||!this.store||!['players-import','build-import'].includes(job.kind))return [];
+    try {
+      const binding=job.archiveSha256??(await this.store.prisma.queueJob.findUnique({where:{id:job.id},select:{archiveSha256:true}}))?.archiveSha256;
+      const sha256=binding??job.requestHash;
+      if(!sha256)return [];
+      const rows=await this.store.prisma.notificationImportFile.findMany({
+        where:{kind:job.kind==='build-import'?'build':'players',environment:this.config.environment,sha256},orderBy:{part:'asc'},take:16,
+        select:{filename:true,sha256:true,messageId:true},
+      });
+      return rows.map(row=>({name:row.filename,sha256:row.sha256,...(row.messageId?{messageId:row.messageId}:{})}));
+    } catch {return [];}
+  }
+  /** Durable outbox, one diagnostic per job/code/10-minute bucket across restarts. */
+  async importInterrupted(job:StoredJob,code:string,resuming=false) {
+    if(this.config.mode==='off'||!this.store||!['players-import','build-import'].includes(job.kind))return;
+    try {
+      const current=await this.store.prisma.queueJob.findUnique({where:{id:job.id},select:{completedUnits:true,totalUnits:true,attempts:true,quarantinedAt:true,replacementJobId:true}});
+      const phase=current?.replacementJobId?'replaying':current?.quarantinedAt?'quarantined':'retrying';
+      const hex=createHash('sha256').update(JSON.stringify(['import-interrupted',job.id,code,phase,Math.floor(Date.now()/600_000)])).digest('hex');
+      const id=`${hex.slice(0,8)}-${hex.slice(8,12)}-4${hex.slice(13,16)}-a${hex.slice(17,20)}-${hex.slice(20,32)}`;
+      const files=await this.importArchive(job);
+      await this.record({...this.base('errors','error'),id,jobId:job.id,seq:job.seq,action:job.kind,source:job.kind==='build-import'?'Build Import':'Players Import',
+        code:code.slice(0,80),...(files.length?{files}:{}),
+        progress:{completed:current?.completedUnits??job.completedUnits??0,total:current?.totalUnits??job.totalUnits??null},
+        attempt:current?.attempts??job.attempts??1,
+        message:current?.replacementJobId?'The retained file is being revalidated by the installed handler. Previously committed source records remain; the original status URL follows the replacement job.'
+          :current?.quarantinedAt?'Processing is paused for operator review. The accepted file and committed progress are retained; automatic retries have stopped.'
+          :resuming?'A previous attempt was interrupted. Resuming the durable file from committed import receipts.'
+          :'Processing was interrupted. The accepted file and committed progress are retained; retry is scheduled.'});
+    } catch {console.warn('Import recovery notification deferred');}
   }
   error(source: string, error: unknown, fields: Pick<NotificationEvent, 'route' | 'code' | 'digest'> = {}, validation = false) {
     const safe = sanitizeError(error);
@@ -169,8 +206,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
             const key = this.messageKey(event);
             const existing = await this.store!.prisma.notificationMessage.findUnique({ where: { id: key } });
             if (paused) { await this.store!.prisma.notificationEvent.update({ where: { id: row.id }, data: { nextAttemptAt: new Date(settings.pausedUntil!) } }); return; }
+            const fileMessage=await new NotificationImportFiles(this.store!.prisma).notify(event,this.telegram,this.config.owner,settings[event.category]);
+            if(fileMessage==='deferred') {
+              await this.store!.prisma.notificationEvent.update({where:{id:row.id},data:{nextAttemptAt:new Date(Date.now()+5000)}});return;
+            }
             // A queued card already sent remains accurate even if action logging is switched off before it finishes.
-            if (settings[event.category] || (event.type === 'queue.finished' && existing)) {
+            if (fileMessage==='unhandled'&&(settings[event.category] || (event.type === 'queue.finished' && existing))) {
               if (event.type === 'feedback.submitted') {
                 // One part per worker tick respects per-chat pacing. Persist each acknowledged part.
                 const texts = feedbackNotificationTexts(event);
@@ -281,8 +322,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     try {
       const cutoff = new Date(Date.now() - 7 * 86_400_000);
       await this.store.prisma.notificationEvent.deleteMany({ where: { deliveredAt: { lt: cutoff } } });
-      await this.store.prisma.notificationMessage.deleteMany({ where: { updatedAt: { lt: cutoff } } });
-      if (this.config.importFiles) await this.store.prisma.notificationImportFile.deleteMany({ where: { deliveredAt: { lt: cutoff } } });
+      await this.store.prisma.notificationMessage.deleteMany({ where: { updatedAt: { lt: cutoff },NOT:{id:{contains:':file:'}} } });
+      // Delivery already removes encrypted bytes. Keep the small filename/hash/
+      // Telegram message index so an old import can still be investigated.
     } catch { console.warn('Notification retention cleanup deferred'); }
   }
   private cachePreferences(settings: NotificationSettings) {

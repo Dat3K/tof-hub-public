@@ -93,12 +93,18 @@ export function notificationText(event: NotificationEvent): string {
   if (event.code) lines.push(`Code: ${event.code}`);
   if (event.message) lines.push(`Details: ${event.message}`);
   if (event.digest) lines.push(`Digest: ${event.digest}`);
+  if (event.progress) lines.push(`Progress: ${event.progress.completed}/${event.progress.total??'unknown'}`);
+  if (event.attempt) lines.push(`Attempt: ${event.attempt}`);
+  for(const file of event.files??[]) {
+    lines.push(`Archived file: ${file.name}`,`SHA-256: ${file.sha256}`);
+    if(file.messageId)lines.push(`Telegram message: ${file.messageId}`);
+  }
   lines.push(`Time: ${event.at}`, `Event: ${event.jobId ?? event.id}`);
   return sanitizeErrorMessage(lines.join('\n')).slice(0, 3900);
 }
 
 /** Inspect only the handler's compact result; never parse a sealed upload to identify a queued user. */
-export function queueResultSummary(job: StoredJob, result: unknown): Pick<NotificationEvent, 'identity' | 'counts'> {
+export function queueResultSummary(job: Pick<StoredJob,'kind'>, result: unknown): Pick<NotificationEvent, 'identity' | 'counts'> {
   const value = result && typeof result === 'object' ? result as Record<string, unknown> : {};
   const identity: NonNullable<NotificationEvent['identity']> = {};
   if (typeof value.uid === 'string' && /^\d{6,24}$/.test(value.uid)) identity.uid = value.uid;
@@ -112,4 +118,34 @@ export function queueResultSummary(job: StoredJob, result: unknown): Pick<Notifi
   if (typeof value.files === 'number') counts.total = value.files;
   if (Array.isArray(value.players) && counts.total === undefined) counts.total = value.players.length;
   return { ...(Object.keys(identity).length ? { identity } : {}), ...(Object.keys(counts).length ? { counts } : {}) };
+}
+
+export type ImportFileJob=Pick<StoredJob,'id'|'seq'|'kind'|'state'|'createdAt'|'startedAt'|'finishedAt'|'result'|'error'|'completedUnits'|'totalUnits'|'attempts'|'quarantinedAt'|'lastErrorCode'>;
+/** One compact owner card per encrypted file, independently of queue run IDs. */
+export function importFileNotificationText(event:NotificationEvent,sha256:string,jobs:ImportFileJob[],owner?:{ownerUid:string|null;ownerNickname:string|null}):string {
+  const latest=jobs[0],summary=latest?queueResultSummary(latest,latest.result):event;
+  const identity=summary.identity??event.identity;
+  const clean=(value:string)=>value.replace(/[\r\n\u0000-\u001f\u007f]/g,' ').slice(0,64);
+  const nickname=identity?.nickname??owner?.ownerNickname;
+  const uid=identity?.uid??owner?.ownerUid;
+  const counts=summary.counts??event.counts;
+  const state=latest?.state??event.state;
+  const status=latest?.quarantinedAt?'Paused for review':state==='complete'?(counts?.rejected?'Completed with rejected records':'Completed')
+    :state==='failed'?'Failed':state==='projecting'?'Data saved; ranking is updating':state==='processing'?'Processing':'Queued';
+  const lines=[`${event.environment==='local'?'[LOCAL] ':''}${event.action==='build-import'?'Build file':'Players file'}${nickname?' · '+clean(nickname):''}`,
+    ...(uid?['UID: '+uid]:[]),'Status: '+status];
+  const sequence=latest?.seq??event.seq;if(sequence)lines.push('Latest operation: #'+sequence);
+  if(jobs.length>1)lines.push('Operations for this file: '+[...jobs].reverse().map(job=>'#'+job.seq).join(', '));
+  const labels={total:'Players',stored:'Saved',duplicates:'Already stored',rejected:'Rejected',inserted:'Added',unresolved:'Unresolved',gear:'Gear items',observed:'Observations'};
+  if(counts)for(const [key,value] of Object.entries(counts))lines.push(`${labels[key as keyof typeof labels]}: ${value}`);
+  if(latest?.startedAt)lines.push(`Queue wait: ${Math.max(0,(latest.startedAt.getTime()-latest.createdAt.getTime())/1000).toFixed(1)} s`);
+  if(latest?.startedAt&&latest.finishedAt)lines.push(`Processing and ranking update: ${Math.max(0,(latest.finishedAt.getTime()-latest.startedAt.getTime())/1000).toFixed(1)} s`);
+  if(latest?.totalUnits!=null&&state!=='complete')lines.push(`Saved progress: ${latest.completedUnits??0}/${latest.totalUnits}`);
+  const relevant=!latest||latest.seq===event.seq;
+  if(relevant&&event.code)lines.push('Reason: '+event.code);
+  if(relevant&&event.message)lines.push('Details: '+event.message);
+  const at=latest?.finishedAt??latest?.startedAt??latest?.createdAt;
+  if(at)lines.push('Operation time: '+at.toISOString().replace('T',' ').replace(/\.\d{3}Z$/,' UTC'));
+  lines.push('File ID: '+sha256.slice(0,12)+'…'+sha256.slice(-8));
+  return sanitizeErrorMessage(lines.join('\n')).slice(0,3500);
 }

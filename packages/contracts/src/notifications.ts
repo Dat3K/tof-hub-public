@@ -27,6 +27,11 @@ export const NotificationEventSchema = z.object({
   source: z.string().max(100).optional(), code: z.string().max(80).optional(),
   message: z.string().max(1000).optional(), route: z.string().max(300).optional(),
   digest: z.string().max(80).optional(),
+  /** References to the existing encrypted Telegram archive, never file contents. */
+  files: z.array(z.object({name:z.string().max(180),sha256:z.string().regex(/^[a-f0-9]{64}$/),
+    messageId:z.number().int().positive().optional()}).strict()).max(16).optional(),
+  progress: z.object({completed:z.number().int().nonnegative(),total:z.number().int().nonnegative().nullable()}).strict().optional(),
+  attempt: z.number().int().positive().optional(),
   feedback: FeedbackSubmissionSchema.optional(),
   feedbackOrigin: FeedbackOriginSchema.optional(),
   release: z.string().max(64).regex(/^[a-zA-Z0-9._-]+$/).optional(),
