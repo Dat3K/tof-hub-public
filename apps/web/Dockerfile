@@ -17,7 +17,17 @@ RUN pnpm install --frozen-lockfile --no-runtime
 FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app ./
-COPY . .
+COPY apps/web/src ./apps/web/src
+COPY apps/web/*.js apps/web/*.json apps/web/*.ts ./apps/web/
+COPY apps/web/public/game-data ./apps/web/public/game-data
+COPY scripts/generators ./scripts/generators
+COPY scripts/lib ./scripts/lib
+COPY scripts/data ./scripts/data
+COPY scripts/game-processors ./scripts/game-processors
+COPY scripts/normalize-game-data ./scripts/normalize-game-data
+COPY scripts/check-build-inputs.mjs ./scripts/
+COPY tools/tof-client-patcher/ToFPatcher.bat ./tools/tof-client-patcher/ToFPatcher.bat
+COPY docs/case-study.md docs/case-study.ru.md ./docs/
 ARG NEXT_PUBLIC_SITE_URL=http://localhost:8080
 ARG NEXT_PUBLIC_CAPTURE_APP_URL=
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
@@ -58,7 +68,7 @@ HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
 
 CMD ["node", "apps/web/server.js"]
 
-# Server releases mount public/ from /sites/tof/public rather than duplicating
+# Server releases mount public/ from the host public directory rather than duplicating
 # several gigabytes of media in every image and rollback version.
 FROM runtime AS server
 

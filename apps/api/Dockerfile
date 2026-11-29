@@ -17,7 +17,12 @@ RUN pnpm install --frozen-lockfile --no-runtime
 FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app ./
-COPY . .
+# API builds need their own sources/catalogs. Do not send the entire checkout
+# (including unrelated generated Web media) into this build stage.
+COPY apps/api ./apps/api
+COPY scripts/generators/build-version-tracker.cjs ./scripts/generators/
+COPY scripts/lib/site-paths.cjs ./scripts/lib/
+COPY apps/web/public/game-data ./apps/web/public/game-data
 ENV NODE_ENV=production
 RUN node scripts/generators/build-version-tracker.cjs && \
     pnpm --filter @tof-hub/config build && \

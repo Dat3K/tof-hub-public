@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run src",
     "rescore:players": "tsx src/players/rescore-players.ts",
+    "projection": "tsx src/ranking/projection/worker.ts",
     "compact:gear": "tsx scripts/compact-gear.ts",
     "backfill:search-names": "tsx scripts/backfill-search-names.ts",
     "prisma:generate": "prisma generate",
@@ -33,6 +34,7 @@
     "pg": "^8.23.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
+    "stream-json": "3.9.0",
     "zod": "4.6.6"
   },
   "devDependencies": {
