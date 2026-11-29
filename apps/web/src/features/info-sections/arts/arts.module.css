@@ -17,8 +17,8 @@
   border-width: 0;
 }
 
-.artGroups { display: grid; gap: 1.125rem; margin-block: 1.5rem; }
-.artGroups > * { min-width: 0; }
+.artGrid { margin-block: 1.5rem; }
+.artGrid > * { min-width: 0; }
 
 /* Card */
 .artCard {
@@ -58,10 +58,6 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-}
-
-.artCard--char .previewBox {
-  aspect-ratio: 4 / 3;
 }
 
 .artImg {

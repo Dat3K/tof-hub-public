@@ -448,7 +448,7 @@ test('Arts categories persist in query URLs and preserve artwork deep links',asy
   await expect(page).toHaveURL(/cat=loading$/);
 });
 
-test('Arts keeps tracked additions first, separates preview shapes and shows New on mobile', async ({page, request, context, baseURL}) => {
+test('Arts keeps tracked additions first in continuous 16:9 rows and shows New on mobile', async ({page, request, context, baseURL}) => {
   const response = await request.get('/game-data/en/runtime/arts.json');
   expect(response.ok()).toBeTruthy();
   const data = await response.json();
@@ -460,20 +460,26 @@ test('Arts keeps tracked additions first, separates preview shapes and shows New
   await expect(cards.first()).toBeVisible();
   const first = await cards.evaluateAll((elements, count) => elements.slice(0, count).map(element => element.getAttribute('aria-label')), added.length);
   expect(first.sort()).toEqual(titles);
-  const mixedRows = await cards.evaluateAll((elements, count) => {
-    const rows = new Map<number, Set<number>>();
-    for (const element of elements.slice(0, count)) {
-      const preview = element.querySelector('img')?.parentElement;
-      if (!preview) continue;
-      const {top, width, height} = preview.getBoundingClientRect();
-      const shapes = rows.get(top) ?? new Set();
-      shapes.add(Math.round(width / height * 100));
-      rows.set(top, shapes);
-    }
-    return [...rows.values()].some(shapes => shapes.size > 1);
-  }, added.length);
-  expect(mixedRows).toBe(false);
+  const layout = await cards.evaluateAll(elements => elements.map(element => {
+    const preview = element.querySelector('img')!.parentElement!;
+    const {top, width, height} = preview.getBoundingClientRect();
+    return {top: Math.round(top), ratio: width / height};
+  }));
+  for (const preview of layout) expect(preview.ratio).toBeCloseTo(16 / 9, 2);
+  const columns = layout.filter(preview => preview.top === layout[0].top).length;
+  expect(columns).toBeGreaterThan(1);
+  for (let index = 0; index < layout.length; index++) {
+    expect(layout[index].top).toBe(layout[Math.floor(index / columns) * columns].top);
+  }
   await page.screenshot({path: 'ignore/documentation-media/generated/arts-discovery-desktop.png', fullPage: true});
+  const selected = cards.nth(columns);
+  const selectedTitle = await selected.getAttribute('aria-label');
+  await selected.focus();
+  await selected.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog')).toContainText(selectedTitle!);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.setViewportSize({width: 390, height: 844});
   await page.goto('/info/arts/?cat=new');
   await expect(page.locator('.arts-catalog-page button[data-val="new"]')).toHaveCount(0);
@@ -482,6 +488,7 @@ test('Arts keeps tracked additions first, separates preview shapes and shows New
   await context.addCookies([{name: 'tof_locale', value: 'ru', url: baseURL!}]);
   await page.reload();
   await expect(cards.first().getByText('Новые', {exact: true})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({path: 'ignore/documentation-media/generated/arts-discovery-mobile-ru.png', fullPage: true});
 });
 

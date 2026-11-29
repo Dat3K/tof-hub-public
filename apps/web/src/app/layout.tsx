@@ -18,6 +18,7 @@ import {HeaderNavigation} from '@/components/site-shell/header-navigation';
 import {SiteAnalytics} from '@/components/site-shell/site-analytics';
 import {siteAnalyticsConfig} from '@/lib/site-analytics';
 import {FeedbackPrompt} from '@/features/feedback/feedback-prompt';
+import {MediaDeliveryProvider} from '@tof-hub/ui';
 
 export const metadata: Metadata = buildMetadata({
   title: 'Tower of Fantasy Hub',
@@ -30,6 +31,10 @@ export const metadata: Metadata = buildMetadata({
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const { locale, source } = await resolveServerLocale();
   const analytics = siteAnalyticsConfig(process.env);
+  let media:null|{origin:string;manifest:string}=null;
+  if(process.env.SECONDARY_MEDIA_ENABLED==='true'&&/^[a-f0-9]{64}$/.test(process.env.SECONDARY_MEDIA_MANIFEST??'')) {
+    try {const url=new URL(process.env.SECONDARY_MEDIA_ORIGIN??'');if(url.protocol==='https:'&&!url.username&&!url.password&&url.pathname==='/'&&!url.search&&!url.hash)media={origin:url.origin,manifest:process.env.SECONDARY_MEDIA_MANIFEST!};} catch {/* Invalid optional origin leaves local delivery active. */}
+  }
 
   return (
     <html lang={locale} suppressHydrationWarning>
@@ -43,6 +48,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           description:'Tower of Fantasy game data and tools.', inLanguage:['en','ru'],
         }).replace(/</g,'\\u003c')}}/>
         <I18nProvider initialLocale={locale} initialSource={source}>
+          <MediaDeliveryProvider config={media}>
           <SiteNotifications>
           <BrowserErrorReporter />
           <DocumentTitleLocalizer />
@@ -55,6 +61,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <SiteHints />
           {(process.env.FEEDBACK_PROMPT_ENABLED ?? 'true') === 'true' && <FeedbackPrompt />}
           </SiteNotifications>
+          </MediaDeliveryProvider>
         </I18nProvider>
         {analytics && <SiteAnalytics config={analytics}/>}
       </body>

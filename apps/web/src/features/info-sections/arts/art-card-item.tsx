@@ -17,7 +17,6 @@ export const ArtCardItem: React.FC<ArtCardItemProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const title = cleanArtTitle(artwork.title, isRu, locale);
-  const isChar = artwork.category === 'characters';
   const badgeInfo = getArtCategoryBadge(artwork, strings);
   const sizeText = formatFileSize(artwork.pngSizeBytes || artwork.sizeBytes);
 
@@ -51,7 +50,7 @@ export const ArtCardItem: React.FC<ArtCardItemProps> = ({
 
   return (
     <article
-      className={`${styles.artCard} ${isChar ? styles['artCard--char'] : ''}`}
+      className={styles.artCard}
       tabIndex={0}
       role="button"
       aria-label={title || strings.itemFallback}

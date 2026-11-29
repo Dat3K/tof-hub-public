@@ -4,6 +4,7 @@ import { translateUiText } from '@tof-hub/i18n';
 
 import React, { useEffect, useRef, useState } from 'react';
 import type { LightboxImage, LightboxProps } from '../primitives/types';
+import {mediaTimeout,useDeliveredMedia} from '../media/media-delivery';
 
 const DOWNLOAD_ICON = (
   <svg
@@ -60,8 +61,8 @@ const ZOOM_ICON = (
   </svg>
 );
 
-function downloadFile(src: string, filename: string, onSuccess: () => void) {
-  void fetch(src)
+function downloadFile(src: string, filename: string, onSuccess: () => void, fallback?:string) {
+  void fetch(src,{credentials:'omit',referrerPolicy:'no-referrer',signal:mediaTimeout(60_000)})
     .then((response) => {
       if (!response.ok) throw new Error('Direct fetch failed');
       return response.blob();
@@ -78,6 +79,7 @@ function downloadFile(src: string, filename: string, onSuccess: () => void) {
       onSuccess();
     })
     .catch(() => {
+      if(fallback&&fallback!==src){downloadFile(fallback,filename,onSuccess);return;}
       const anchor = document.createElement('a');
       anchor.href = src;
       anchor.download = filename;
@@ -145,6 +147,7 @@ export const Lightbox: React.FC<LightboxProps> = ({
     : { src: src || '', webpSrc, animation, alt, title, caption };
   const currentAnimation = currentImage.animation;
   const currentPngSrc = currentImage.src;
+  const delivered=useDeliveredMedia(currentPngSrc);
   const currentWebpSrc = currentImage.webpSrc || (isGallery ? undefined : webpSrc);
   const currentTitle = currentImage.title || currentImage.caption || title || '';
   const isArtVariant = variant === 'art';
@@ -246,10 +249,10 @@ export const Lightbox: React.FC<LightboxProps> = ({
 
   const handleDownload = (targetSrc: string | undefined, format: 'png' | 'webp' | 'gif') => {
     if (!targetSrc) return;
-    downloadFile(targetSrc, safeDownloadName(downloadName || currentTitle, format), () => {
+    downloadFile(format==='png'?delivered.src:targetSrc, safeDownloadName(downloadName || currentTitle, format), () => {
       setDownloadedFormat(format);
       window.setTimeout(() => setDownloadedFormat(null), 2000);
-    });
+    },format==='png'?currentPngSrc:undefined);
   };
 
   const handleCopyPath = () => {
@@ -347,8 +350,11 @@ export const Lightbox: React.FC<LightboxProps> = ({
 
           <img
             className={`sim-lightbox__img${zoomable ? '' : ' sim-lightbox__img--static'}${zoomable && isZoomed ? ' sim-lightbox__img--zoomed' : ''}`}
-            src={playing && currentAnimation && !animationFailed ? currentAnimation.src : currentPngSrc}
-            onError={() => { if (playing && currentAnimation) { setPlaying(false); setAnimationFailed(true); } }}
+            src={playing && currentAnimation && !animationFailed ? currentAnimation.src : delivered.src}
+            onLoad={delivered.onLoad}
+            onError={() => { if (playing && currentAnimation) { setPlaying(false); setAnimationFailed(true); } else delivered.onError(); }}
+            referrerPolicy="no-referrer"
+            crossOrigin={delivered.src!==currentPngSrc?'anonymous':undefined}
             alt={currentImage.alt || 'Enlarged preview'}
             loading="eager"
             role={zoomable ? 'button' : undefined}

@@ -1,4 +1,6 @@
 // @tof-hub/ui — Shared UI primitives, contracts, and boundary utilities
+export {MediaDeliveryProvider,useDeliveredMedia} from './media/media-delivery';
+export type {MediaDeliveryConfig} from './media/media-delivery';
 export { DemoCallToAction } from './primitives/demo-call-to-action';
 export type { DemoCallToActionProps } from './primitives/demo-call-to-action';
 export {Toast,ToastMirror,ToastProvider,useToast} from './primitives/toast';
