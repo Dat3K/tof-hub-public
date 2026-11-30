@@ -60,6 +60,16 @@ Set `TOF_EXPORTER_TEST_EXE` to a built executable to enable its standalone integ
 
 The web typecheck and about 40 regression test files read generated game data and fail without it. CI runs only the checks that need no game data (see `.github/workflows/ci.yml`); run the rest locally after generating the data. Passing them shows the code handles that data correctly, not that every future game client is covered.
 
+Unit tests use repository fixtures or temporary directories. Checks that silently
+passed when a developer's legacy checkout was absent have been removed; schema
+and asset-path coverage remains reproducible. The asset resolver suite is included
+in `pnpm test:unit`. The optional real-data pipeline proof uses explicit inputs,
+`TOF_LEGACY_DIR`, or this installation's `pipeline/staging` directory.
+
+Locale browser tests use `PLAYWRIGHT_BASE_URL` for cookies as well as navigation.
+They work on a preview host or a different local port. PostgreSQL/Redis integration
+tests remain opt-in through their dedicated test connection settings.
+
 ## Browser tests
 
 Start the Compose stack, then:

@@ -9,13 +9,14 @@ for(const locale of ['en','ru'] as const) {
     await page.route('**/api/v1/ranking/**',route=>route.fulfill({json:{available:true,total:2,overall:2,databaseEmpty:false,entries}}));
     await page.goto('/tools/ranking/?track=Frost&verified=1');
     if(locale==='ru') {
-      await page.setViewportSize({width:390,height:844});
       await page.getByRole('button',{name:'Language selector: English',exact:true}).click();
       await page.locator('[data-datamine-language="ru"]').click();
     }
     await expect(page.getByText('Own profile',{exact:true})).toBeVisible();
     await expect(page.getByText('Inspect only',{exact:true})).toHaveCount(0);
     await expect(page.getByRole('img',{name:locale==='en'?'Verified. Imported capture':/Импорт/}).first()).toBeVisible();
+    // The seal belongs to the desktop gear column; filtering remains available on mobile.
+    if(locale==='ru')await page.setViewportSize({width:390,height:844});
     await page.getByRole('checkbox').first().uncheck();
     await expect(page.getByText('Inspect only',{exact:true})).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -24,6 +25,36 @@ for(const locale of ['en','ru'] as const) {
 import {readFileSync} from 'node:fs';
 import {getBuildStatMaximum,getBuildTitanProjection} from '../../packages/game-domain/src/build/stats';
 import type {BuildCatalog} from '../../apps/web/src/features/build/types';
+
+for(const [track,first,second,firstIcon,secondIcon] of [
+  ['Physical-Flame','Physical','Flame','wuhuo','huowu'],
+  ['Volt-Frost','Volt','Frost','leibing','binglei'],
+] as const)for(const role of ['dps','healer'])for(const all of [false,true]){
+  test(`gear duo icon follows flat ATK on ${track}, ${role}, ${all?'All':'pair'}`,async({page})=>{
+    const cases=[
+      {name:'First wins',first:900,second:500,augments:[],icon:firstIcon},
+      {name:'Second wins',first:500,second:900,augments:[],icon:secondIcon},
+      {name:'Titan wins',first:500,second:0,augments:[{type:`${second} Attack`,value:900}],icon:secondIcon},
+      {name:'Tied attack',first:500,second:500,augments:[],icon:firstIcon},
+      {name:'No flat attack',first:0,second:0,augments:[],icon:firstIcon},
+    ];
+    const entries=cases.map((item,index)=>({rank:index+1,score:80-index,maxScore:100,track,
+      player:{nickname:item.name,uid:String(index+1),region:'EU',serverId:null},
+      gear:{id:`duo-icon-${index}`,slot:'helmet',itemId:'helmet',stars:5,enhancement:0,titan:true,augmented:true,
+        rareId:null,rareLevel:null,stats:[{type:'Attack',value:1000},{type:`${first} Attack`,value:item.first},
+          {type:`${second} Attack`,value:item.second},{type:`${first} Attack %`,value:.5},{type:`${second} Damage %`,value:.5}],
+        statsBeforeTitan:null,augments:item.augments,lastSeenAt:'2026-10-18T00:00:00Z'}}));
+    await page.route('**/api/v1/ranking/**',route=>route.fulfill({json:{available:true,total:entries.length,overall:entries.length,entries}}));
+    await page.goto(`/tools/ranking/?board=gear&track=${all?'all':track}&role=${role}&slot=helmet`);
+    const table=page.getByRole('table',{name:'Gear',exact:true});
+    for(const item of cases){
+      const row=table.getByRole('row').filter({has:page.getByText(item.name,{exact:true})});
+      await expect(row.locator('[class*="trackBadge"] img')).toHaveAttribute('src',new RegExp(`icon_element_${item.icon}`));
+    }
+    await table.getByRole('row').filter({has:page.getByText('Second wins',{exact:true})}).getByRole('button',{name:'Show details',exact:true}).press('Enter');
+    await expect(page.locator('#gear-top-2')).toBeVisible();
+  });
+}
 
 for(const [track,winner,other] of [['Physical-Flame','Flame','Physical'],['Volt-Frost','Frost','Volt']]){
   test(`duo ATK chip follows counted ${winner} contribution on ${track}`,async({page})=>{
@@ -147,11 +178,11 @@ test.describe('Gear and player ranking',()=>{
     let response={available:true,total:0,overall:2098,databaseEmpty:false,entries:[]};
     await page.route('**/api/v1/ranking/**',route=>route.fulfill({json:response}));
     await page.goto('/tools/ranking/?board=players&region=AP&verified=1');
-    await expect(page.getByText('No verified matches',{exact:true})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'No players found',exact:true})).toBeVisible();
     await expect(page.getByRole('button',{name:'Show example',exact:true})).toHaveCount(0);
     response={available:false,total:0,overall:0,databaseEmpty:false,entries:[]};
     await page.reload();
-    await expect(page.getByText('No verified matches',{exact:true})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Service temporarily unavailable',exact:true})).toBeVisible();
     await expect(page.getByRole('button',{name:'Show example',exact:true})).toHaveCount(0);
     response={available:true,total:0,overall:0,databaseEmpty:true,entries:[]};
     await page.reload();
@@ -399,7 +430,7 @@ test('verified gear preview moves Aug to the footer and shows this item’s Tita
   if(await own.getByRole('button',{name:'Показать детали',exact:true}).count())
     await own.getByRole('button',{name:'Показать детали',exact:true}).click();
   await drawer.locator('[class*="slotCard"][tabindex="0"]').first().focus();
-  await expect(tip).toContainText('Aug: 419');
+  await expect(tip).toContainText('Усил.: 419');
   await expect(tip.locator('[data-stat-value="maximum"]')).toHaveCount(5);
   const box=await tip.boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);

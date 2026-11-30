@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 
 for (const [locale, width] of [['en', 1440], ['ru', 390]] as const) {
-  test(`raid title rewards follow the selected season and start collapsed (${locale})`, async ({page, context}) => {
+  test(`raid title rewards follow the selected season and start collapsed (${locale})`, async ({page, context, baseURL}) => {
     const ru = locale === 'ru';
     await page.setViewportSize({width, height: 900});
-    await context.addCookies([{name: 'tof_locale', value: locale, domain: 'localhost', path: '/'}]);
+    await context.addCookies([{name: 'tof_locale', value: locale, url: baseURL!}]);
     await page.goto('/datamine/raids/?season=S1', {waitUntil: 'domcontentloaded'});
     await expect(page.locator('[data-encounter-ready="true"]')).toBeVisible({timeout: 60000});
     const details = page.locator('[data-raid-titles]');
@@ -31,11 +31,11 @@ for (const [locale, width] of [['en', 1440], ['ru', 390]] as const) {
 }
 
 for (const [locale, width] of [['en', 1440], ['ru', 390]] as const) {
-  test(`Original raid artwork and selection thumbnails (${locale})`, async ({page, context}) => {
+  test(`Original raid artwork and selection thumbnails (${locale})`, async ({page, context, baseURL}) => {
     test.setTimeout(90000);
     const ru = locale === 'ru';
     await page.setViewportSize({width, height: 900});
-    await context.addCookies([{name: 'tof_locale', value: locale, domain: 'localhost', path: '/'}]);
+    await context.addCookies([{name: 'tof_locale', value: locale, url: baseURL!}]);
     await page.goto('/datamine/raids/?server=original&raid=Team8P_12', {waitUntil: 'domcontentloaded'});
     await expect(page.locator('[data-encounter-ready="true"]')).toBeVisible({timeout: 60000});
     const catalog = page.getByRole('navigation', {name: ru ? 'Выбор рейда оригинального сервера' : 'Original raid selection'});
@@ -71,8 +71,8 @@ for (const [locale, width] of [['en', 1440], ['ru', 390]] as const) {
   });
 }
 
-test('Original raid catalog shows Challenge only, mechanics and the matched in-game description', async ({ page, context }) => {
-  await context.addCookies([{ name: 'tof_locale', value: 'en', domain: 'localhost', path: '/' }]);
+test('Original raid catalog shows Challenge only, mechanics and the matched in-game description', async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: 'tof_locale', value: 'en', url: baseURL! }]);
   await page.goto('/datamine/raids/?server=original', {waitUntil: 'domcontentloaded'});
 
   const ready = page.locator('[data-encounter-ready="true"]');
@@ -105,7 +105,7 @@ test('Original raid catalog shows Challenge only, mechanics and the matched in-g
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-  await context.addCookies([{ name: 'tof_locale', value: 'ru', domain: 'localhost', path: '/' }]);
+  await context.addCookies([{ name: 'tof_locale', value: 'ru', url: baseURL! }]);
   await page.goto('/datamine/raids/?server=original&raid=Team8P_22', {waitUntil: 'domcontentloaded'});
   await expect(page.getByRole('heading', { name: 'Астральная благосклонность', exact: true })).toBeVisible();
   await expect(page.locator('article').filter({ hasText: /Смертельная вспышка/ })).toBeVisible();
@@ -124,11 +124,11 @@ test('Original raid catalog shows Challenge only, mechanics and the matched in-g
 });
 
 for (const locale of ['en', 'ru'] as const) {
-  test(`Original raid events keep their separate localized sequence (${locale})`, async ({ page, context }) => {
+  test(`Original raid events keep their separate localized sequence (${locale})`, async ({ page, context, baseURL }) => {
     test.setTimeout(90000);
     const ru = locale === 'ru';
     await page.setViewportSize({width: ru ? 390 : 1440, height: 900});
-    await context.addCookies([{name: 'tof_locale', value: locale, domain: 'localhost', path: '/'}]);
+    await context.addCookies([{name: 'tof_locale', value: locale, url: baseURL!}]);
     await page.goto('/datamine/raids/?server=original&raid=Team8P_07', {waitUntil: 'domcontentloaded'});
     await expect(page.locator('[data-encounter-ready="true"]')).toBeVisible({timeout: 30000});
     const catalog = page.getByRole('navigation', {name: ru ? 'Выбор рейда оригинального сервера' : 'Original raid selection'});
@@ -168,8 +168,8 @@ for (const locale of ['en', 'ru'] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
-  test(`Numbered raid boss names stay plain in every mechanic (${locale})`, async ({ page, context }) => {
-    await context.addCookies([{name: 'tof_locale', value: locale, domain: 'localhost', path: '/'}]);
+  test(`Numbered raid boss names stay plain in every mechanic (${locale})`, async ({ page, context, baseURL }) => {
+    await context.addCookies([{name: 'tof_locale', value: locale, url: baseURL!}]);
     await page.goto('/datamine/raids/?server=original&raid=Team8P_18', {waitUntil: 'domcontentloaded'});
     await expect(page.locator('[data-encounter-ready="true"]')).toBeVisible({timeout: 30000});
     const mechanics = page.locator('article li .game-rich-text');
@@ -179,8 +179,8 @@ for (const locale of ['en', 'ru'] as const) {
   });
 }
 
-test('Regular Original raids add the global Challenge rules to their description', async ({ page, context }) => {
-  await context.addCookies([{ name: 'tof_locale', value: 'en', domain: 'localhost', path: '/' }]);
+test('Regular Original raids add the global Challenge rules to their description', async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: 'tof_locale', value: 'en', url: baseURL! }]);
   await page.goto('/datamine/raids/?server=original&raid=Team8P_18', {waitUntil: 'domcontentloaded'});
   await expect(page.locator('[data-encounter-ready="true"]')).toBeVisible({ timeout: 30000 });
   const description = page.locator('details').filter({ has: page.getByText('In-game raid description', { exact: true }) });
@@ -188,8 +188,8 @@ test('Regular Original raids add the global Challenge rules to their description
   await expect(description.getByText(/Invincibility is disabled/)).toBeVisible();
 });
 
-test('MMO legacy mode opens the latest Challenge stage and preserves stage/difficulty selection', async ({ page, context }) => {
-  await context.addCookies([{ name: 'tof_locale', value: 'en', domain: 'localhost', path: '/' }]);
+test('MMO legacy mode opens the latest Challenge stage and preserves stage/difficulty selection', async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: 'tof_locale', value: 'en', url: baseURL! }]);
   await page.goto('/datamine/raids/?mode=mmo', {waitUntil: 'domcontentloaded'});
 
   const ready = page.locator('[data-encounter-ready="true"]');
@@ -197,8 +197,11 @@ test('MMO legacy mode opens the latest Challenge stage and preserves stage/diffi
   await expect(page.getByRole('button', { name: 'MMO', exact: true })).toHaveAttribute('aria-pressed', 'true');
   const stages = page.getByRole('navigation', { name: 'Raid stage' });
   const difficulty = page.getByRole('group', { name: 'Difficulty selection' });
-  await expect(stages.getByRole('button', { name: 'Stage 2 · Lower level', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const labels = await stages.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label') ?? ''));
+  const latest = Math.max(...labels.map(label => Number(label.match(/^Stage (\d+)/)?.[1] ?? 0)));
+  await expect(stages.getByRole('button', {pressed: true})).toHaveAttribute('aria-label', new RegExp(`^Stage ${latest} ·`));
   await expect(difficulty.getByRole('button', { name: 'Challenge', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await stages.getByRole('button', { name: 'Stage 2 · Lower level', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Calamity No. 5', exact: true })).toBeVisible();
 
   await difficulty.getByRole('button', { name: 'Heroic', exact: true }).click();
@@ -219,8 +222,8 @@ test('MMO legacy mode opens the latest Challenge stage and preserves stage/diffi
   await expect(page.getByRole('button', { name: 'Original', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('Raid catalog keeps the selection and fits the mobile catalog', async ({ page, context }) => {
-  await context.addCookies([{ name: 'tof_locale', value: 'en', domain: 'localhost', path: '/' }]);
+test('Raid catalog keeps the selection and fits the mobile catalog', async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: 'tof_locale', value: 'en', url: baseURL! }]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/datamine/raids/?server=original&raid=Team8P_22', {waitUntil: 'domcontentloaded'});
   await expect(page.locator('[data-encounter-ready="true"]')).toBeVisible();
@@ -243,8 +246,8 @@ test('Raid catalog keeps the selection and fits the mobile catalog', async ({ pa
   await expect(page.getByText(/^Challenge · Raid 22 · Season 16$/)).toBeVisible();
 });
 
-test('Legacy stage bookmarks select MMO unless the server is explicitly Original', async ({ page, context }) => {
-  await context.addCookies([{ name: 'tof_locale', value: 'en', domain: 'localhost', path: '/' }]);
+test('Legacy stage bookmarks select MMO unless the server is explicitly Original', async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: 'tof_locale', value: 'en', url: baseURL! }]);
   await page.goto('/datamine/raids/?stage=Team8P_02_D_II', {waitUntil: 'domcontentloaded'});
   await expect(page.getByRole('heading', { name: 'Phantasmic Zenith', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'MMO', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -253,10 +256,10 @@ test('Legacy stage bookmarks select MMO unless the server is explicitly Original
   await expect(page.getByRole('navigation', { name: 'Original raid selection' })).toBeVisible();
 });
 
-test('Raids and MMO Sequential omit the overview metrics in both languages', async ({ page, context }) => {
+test('Raids and MMO Sequential omit the overview metrics in both languages', async ({ page, context, baseURL }) => {
   await page.setViewportSize({width: 320, height: 844});
   for (const locale of ['en', 'ru']) {
-    await context.addCookies([{name: 'tof_locale', value: locale, domain: 'localhost', path: '/'}]);
+    await context.addCookies([{name: 'tof_locale', value: locale, url: baseURL!}]);
     for (const route of ['/datamine/raids/?server=original', '/datamine/raids/?server=mmo', '/datamine/seq/?mode=mmo']) {
       await page.goto(route, {waitUntil: 'domcontentloaded'});
       await expect(page.locator('[data-encounter-ready="true"]')).toBeVisible();

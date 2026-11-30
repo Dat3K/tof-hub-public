@@ -1,11 +1,11 @@
 import {expect, test} from '@playwright/test';
 
 for (const [locale, width] of [['en', 1440], ['ru', 390]] as const) {
-  test(`MMO Bygone shows floor defense in the elemental cards (${locale})`, async ({page, context}) => {
+  test(`MMO Bygone shows floor defense in the elemental cards (${locale})`, async ({page, context, baseURL}) => {
     test.setTimeout(90000);
     const ru = locale === 'ru';
     await page.setViewportSize({width, height: 900});
-    await context.addCookies([{name: 'tof_locale', value: locale, domain: 'localhost', path: '/'}]);
+    await context.addCookies([{name: 'tof_locale', value: locale, url: baseURL!}]);
     await page.goto('/datamine/bygone/?mode=mmo&floor=200', {waitUntil: 'domcontentloaded'});
     await expect(page.locator('[data-encounter-ready="true"]')).toBeVisible({timeout: 60000});
     const enemy = page.getByRole('article', {name: `${ru ? 'Этаж' : 'Floor'} 200`, exact: true}).getByRole('listitem').first().getByRole('button');

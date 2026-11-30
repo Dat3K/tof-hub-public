@@ -4,6 +4,7 @@ import {PLAYER_DIRECTORY_ACCOUNT_STAT_KEYS,type PlayerDirectoryEntry,type Player
 import {PRISMA} from '../database/database.module';
 import {playerSearchSql} from './player-search';
 import {LocalRankingReadService} from '../ranking/projection/local-ranking-read.service';
+import {KOREAN_TOP_UP_USD_RATE} from '@tof-hub/game-domain';
 
 /** Explicitly public counters are projected as decimal strings. Missing/invalid values are never treated as zero. */
 function counter(key:'buyGemCount'|'totalRecharge'|'totalRechargeValue'):Prisma.Sql {
@@ -13,6 +14,7 @@ function counter(key:'buyGemCount'|'totalRecharge'|'totalRechargeValue'):Prisma.
 const packs=counter('buyGemCount');
 const recharge=Prisma.sql`COALESCE(p.total_recharge::numeric,${counter('totalRecharge')})`;
 const rechargeValue=counter('totalRechargeValue');
+const topUpUsd=Prisma.sql`CASE WHEN p.region='KR' THEN ${rechargeValue}/100/${KOREAN_TOP_UP_USD_RATE.wonPerUsd} ELSE ${rechargeValue}/100 END`;
 const accountCounter=(key:typeof PLAYER_DIRECTORY_ACCOUNT_STAT_KEYS[number])=>Prisma.sql`CASE
   WHEN (p.account_stats->>${key}) ~ '^[0-9]{1,20}$' THEN (p.account_stats->>${key})::numeric ELSE NULL END`;
 /** Text ids order as numbers when they are digits (UID, role id), so 9… never sorts after 10…. */
@@ -22,7 +24,7 @@ const sorts={
   uid:digits(Prisma.sql`p.uid`),'role-id':digits(Prisma.sql`p.role_id`),level:Prisma.sql`p.level`,crew:Prisma.sql`lower(p.crew)`,
   title:Prisma.sql`p.title_id`,'current-cs':Prisma.sql`p.combat_score`,'max-cs-at':Prisma.sql`p.max_combat_score_at`,
   'login-days':accountCounter('totalLoginDays'),'consecutive-days':accountCounter('continueLoginDays'),packs,
-  outfits:accountCounter('buyFashionCount'),recharge,'recharge-value':rechargeValue,
+  outfits:accountCounter('buyFashionCount'),recharge,'recharge-value':topUpUsd,
   'recharge-rmb-ticket':accountCounter('totalRechargeValueByRmbTicket'),
   'activity-recharge':accountCounter('activityRecharge'),'activity-recharge-rmb-ticket':accountCounter('activityRechargeByRmbTicket'),
   'payment-fake-diamond':accountCounter('paymentFakeDiamond'),'monthly-card':accountCounter('monthCardLeftDays'),

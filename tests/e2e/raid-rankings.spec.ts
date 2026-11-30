@@ -97,8 +97,8 @@ test('unique-player counter covers the full selection and current names survive 
   await expect(counter).toHaveText(before!);
 });
 
-test('S16 teams, filtering, current names and player statistics through comparison', async ({page, context}) => {
-  await context.addCookies([{name: 'tof_locale', value: 'en', domain: 'localhost', path: '/'}]);
+test('S16 teams, filtering, current names and player statistics through comparison', async ({page, context, baseURL}) => {
+  await context.addCookies([{name: 'tof_locale', value: 'en', url: baseURL!}]);
   const hydration: string[] = [];
   page.on('console', message => {if (/hydration|did not match/i.test(message.text())) hydration.push(message.text());});
   await page.goto('/datamine/raids/?tab=ranking&season=S16&layout=teams&unique=0&region=AP', {waitUntil: 'domcontentloaded'});
@@ -315,8 +315,8 @@ test('rankings render 25 teams at a time and reset batches when filters change',
   await expect(cards).toHaveCount(25);
 });
 
-test('RU mobile keeps controls, teams and comparison inside the viewport', async ({page, context}) => {
-  await context.addCookies([{name: 'tof_locale', value: 'ru', domain: 'localhost', path: '/'}]);
+test('RU mobile keeps controls, teams and comparison inside the viewport', async ({page, context, baseURL}) => {
+  await context.addCookies([{name: 'tof_locale', value: 'ru', url: baseURL!}]);
   await page.setViewportSize({width: 390, height: 844});
   await page.goto('/datamine/raids/?tab=ranking&season=S16&layout=teams&unique=0', {waitUntil: 'domcontentloaded'});
   await expect(page.locator('[data-ranking-ready="true"]')).toBeVisible({timeout: 60000});
@@ -474,7 +474,7 @@ test('nickname hover shows the database UID or unknown in cards and lists', asyn
   await expect(page.getByText('UID: Unknown', {exact: true})).toBeVisible();
 });
 
-test('showcase nickname hover explains invisible characters for current names and aliases', async ({page}) => {
+test('showcase nickname hover explains invisible characters for current names and aliases', async ({page, baseURL}) => {
   test.setTimeout(90000);
   const rawNickname = String.fromCodePoint(0x200b, 0x3164) + 'Hidden nickname';
   await page.route('**/api/v1/ranking/player-names', route => route.fulfill({json: {available: true, entries: [{identifier: '47274705030693', uid: '1100703621', nickname: rawNickname, observedAt: '2026-10-27T00:00:00.000Z'}]}}));
@@ -494,7 +494,7 @@ test('showcase nickname hover explains invisible characters for current names an
   await name.locator('small b').hover();
   await expect(page.getByRole('tooltip')).toContainText('Invisible characters: U+200B U+3164');
   await page.screenshot({path: 'ignore/documentation-media/generated/raid-showcase-nickname-tooltip-en.png'});
-  await page.context().addCookies([{name: 'tof_locale', value: 'ru', domain: 'localhost', path: '/'}]);
+  await page.context().addCookies([{name: 'tof_locale', value: 'ru', url: baseURL!}]);
   await page.goto('/datamine/raids/?tab=comparison&season=S1&names=current&player=role%3A47274705030693&lang=ru', {waitUntil: 'domcontentloaded'});
   await expect(page.locator('[data-encounter-ready="true"]')).toBeVisible({timeout: 60000});
   await name.locator('b').first().hover();

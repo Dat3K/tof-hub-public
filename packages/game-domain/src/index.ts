@@ -4,6 +4,7 @@ export * from './comp';
 export * from './adapters';
 export * from './wish';
 export * from './build/stats';
+export * from './build/top-up';
 export * from './build/gear-score';
 export * from './build/gear-champions';
 export * from './build/capture-gear';

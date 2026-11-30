@@ -1,11 +1,11 @@
 import {expect, test} from '@playwright/test';
 
 for (const [locale, width] of [['en', 1440], ['ru', 390]] as const) {
-  test(`MMO Bygone crops wide portraits like Gacha Sequential (${locale})`, async ({page, context}) => {
+  test(`MMO Bygone crops wide portraits like Gacha Sequential (${locale})`, async ({page, context, baseURL}) => {
     test.setTimeout(90000);
     const floorLabel = locale === 'ru' ? 'Этаж' : 'Floor';
     await page.setViewportSize({width, height: 900});
-    await context.addCookies([{name: 'tof_locale', value: locale, domain: 'localhost', path: '/'}]);
+    await context.addCookies([{name: 'tof_locale', value: locale, url: baseURL!}]);
     await page.goto('/datamine/bygone/?mode=mmo&floor=193', {waitUntil: 'domcontentloaded'});
     await expect(page.locator('[data-encounter-ready="true"]')).toBeVisible({timeout: 60000});
     const floor = page.getByRole('article', {name: `${floorLabel} 193`, exact: true});

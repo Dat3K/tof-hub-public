@@ -266,7 +266,7 @@ test('direct sub-tab links never mount the default stat ranges table', async ({ 
     .not.toContain('Stat ranges');
 });
 
-test('servers separate Korea and retain compact regional columns and UID lookup', async ({ page, context }) => {
+test('servers separate Korea and retain compact regional columns and UID lookup', async ({ page, context, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/datamine/handbook/#servers');
   const regions = ['Asia Pacific', 'North America', 'Europe', 'South America', 'Southeast Asia'];
@@ -291,7 +291,7 @@ test('servers separate Korea and retain compact regional columns and UID lookup'
   await page.screenshot({ path: 'ignore/documentation-media/generated/handbook-servers-regions.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-  await context.addCookies([{ name: 'tof_locale', value: 'ru', url: 'http://localhost:3000' }]);
+  await context.addCookies([{ name: 'tof_locale', value: 'ru', url: baseURL! }]);
   await page.reload();
   await page.getByRole('radio', { name: 'Корея', exact: true }).click();
   await expect(korean.getByRole('columnheader')).toHaveText(['Название сервера', 'ID']);
@@ -369,7 +369,7 @@ test('table headers follow page scrolling, remain bounded and keep horizontal al
   expect((await pinned.boundingBox())!.x).toBeGreaterThanOrEqual(0);
 });
 
-test('formula calculators expose inputs, live calculations, validation and level references', async ({ page, context }) => {
+test('formula calculators expose inputs, live calculations, validation and level references', async ({ page, context, baseURL }) => {
   await page.goto('/datamine/handbook/#combat-formulas/crit', {waitUntil: 'domcontentloaded'});
   const result = page.getByRole('status').filter({hasText: 'Calculated crit chance'});
   await expect(result).toContainText('35.44%');
@@ -398,27 +398,28 @@ test('formula calculators expose inputs, live calculations, validation and level
   await expect(page.getByRole('textbox', {name: 'Resistance ignore', exact: true})).not.toHaveAttribute('aria-invalid', 'true');
   await page.setViewportSize({width: 320, height: 700});
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-  await context.addCookies([{name: 'tof_locale', value: 'ru', url: 'http://localhost:3000'}]);
+  await context.addCookies([{name: 'tof_locale', value: 'ru', url: baseURL!}]);
   await page.reload({waitUntil: 'domcontentloaded'});
   await expect(page.getByRole('textbox', {name: 'Игнор сопротивления', exact: true})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
-test('MMO stat labels show localized game descriptions on hover and keyboard focus', async ({ page, context }) => {
+test('MMO stat labels show localized game descriptions on hover and keyboard focus', async ({ page, context, baseURL }) => {
   await page.goto('/datamine/handbook/?server=mmo#random-stats/ranges', {waitUntil: 'domcontentloaded'});
   const table = page.getByRole('table', {name: 'Stat ranges', exact: true});
-  const weak = table.getByRole('row').filter({has: page.getByRole('cell', {name: 'Weak Point Damage Boost', exact: true})});
-  await weak.getByRole('cell').first().locator('[tabindex="0"]').hover();
-  await expect(page.getByRole('tooltip')).toContainText('weak points matching');
-  await expect(page.getByRole('tooltip')).toContainText('{value}');
+  const weak = table.getByRole('row').filter({has: page.getByRole('cell', {name: /^Weak Point Damage Boost(?: \(unavailable\))?$/})});
+  await weak.getByRole('cell').first().locator('[tabindex="0"]').first().hover();
+  const description = page.getByRole('tooltip').filter({hasText: 'weak points matching'});
+  await expect(description).toBeVisible();
+  await expect(description).toContainText('{value}');
   await page.mouse.move(0, 0);
-  const healing = table.getByRole('row').filter({has: page.getByRole('cell', {name: 'Healing', exact: true})});
+  const healing = table.getByRole('row').filter({has: page.getByRole('cell', {name: /^Healing(?: · \d+)?$/})}).first();
   await healing.getByRole('cell').first().locator('[tabindex="0"]').focus();
   await expect(page.getByRole('tooltip')).toContainText('Healing');
   await expect(weak.locator('[data-accent]')).toHaveAttribute('data-accent', 'gold');
   await expect(healing.locator('[data-accent]')).toHaveAttribute('data-accent', 'green');
   expect(await healing.locator('img').evaluate(element => getComputedStyle(element).filter)).not.toBe('brightness(0) invert(1)');
-  await context.addCookies([{name: 'tof_locale', value: 'ru', url: 'http://localhost:3000'}]);
+  await context.addCookies([{name: 'tof_locale', value: 'ru', url: baseURL!}]);
   await page.reload({waitUntil: 'domcontentloaded'});
   await page.getByRole('table').first().locator('tbody [tabindex="0"]').first().focus();
   await expect(page.getByRole('tooltip')).toBeVisible();

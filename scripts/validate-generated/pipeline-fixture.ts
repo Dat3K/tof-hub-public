@@ -134,7 +134,7 @@ export async function runPipelineFixtureProof(options: {
   loadPipelineEnv(root);
 
   const rawDir = getRawGameSourceDir({ projectRoot: root, required: true });
-  const legacyDir = options.legacySourceDir || require('node:path').resolve('pipeline/staging');
+  const legacyDir = options.legacySourceDir || process.env.TOF_LEGACY_DIR || path.resolve(root, 'pipeline/staging');
   const legacyMediaDir = path.join(legacyDir, 'datamine', 'shared', 'media');
 
   const publicDataDir = path.join(root, 'apps', 'web', 'public', 'game-data');

@@ -29,6 +29,11 @@ describe('player directory',()=>{
       expect(sql.values.slice(-2)).toEqual([100,100]);
     }
   });
+  it('sorts Top-up in the same USD units across Korea and Global',()=>{
+    const sql=playerDirectoryPageSql(PlayerDirectoryQuerySchema.parse({sort:'recharge-value'}),Prisma.sql`p.hidden=false`);
+    expect(sql.sql).toMatch(/ORDER BY CASE WHEN p\.region='KR' THEN .*\/100\/\? ELSE .*\/100 END DESC NULLS LAST/s);
+    expect(sql.values).toContain(1339.25);
+  });
   it('orders every directory column on the server, numeric ids as numbers',()=>{
     for(const sort of PLAYER_DIRECTORY_SORTS)
       expect(playerDirectoryPageSql(PlayerDirectoryQuerySchema.parse({sort}),Prisma.sql`p.hidden=false`).sql).toMatch(/ORDER BY .+ DESC NULLS LAST,p\.id ASC/s);

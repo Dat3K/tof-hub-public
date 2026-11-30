@@ -1,11 +1,15 @@
 import {formatNumber} from '@/lib/i18n/format';
 import type {Locale} from '@/lib/i18n';
+import {topUpAmount} from '@tof-hub/game-domain';
 
 /**
- * Top-up as the Build card shows it: the raw `TotalRechargeValue` / 100 in USD (user-confirmed presentation,
- * docs/imports.md). Directory counters arrive as decimal strings.
+ * Regional Top-up presentation shared by imported cards and the player directory.
+ * Korea keeps its original KRW amount and marks the snapshot USD conversion approximate.
  */
-export function formatTopUp(value:number|string,locale:Locale):string {
-  const cents=typeof value==='number'?value:Number(value);
-  return `${formatNumber(cents/100,locale,{minimumFractionDigits:2,maximumFractionDigits:2})} USD`;
+export function formatTopUp(value:number|string,locale:Locale,options:{region?:string|null;usdOnly?:boolean}={}):string {
+  const total=topUpAmount(value,options.region);
+  if(!total)return '—';
+  const amount=(value:number)=>formatNumber(value,locale,{minimumFractionDigits:2,maximumFractionDigits:2});
+  const usd=`${total.approximate?'≈ ':''}${amount(total.usd)} USD`;
+  return total.currency==='KRW'&&!options.usdOnly?`${amount(total.amount)} KRW (${usd})`:usd;
 }

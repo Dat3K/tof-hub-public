@@ -1,6 +1,31 @@
 import {test,expect,type Locator,type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
+
+test('Korean imported account shows original won and approximate USD in EN/RU',async({page,request,context,baseURL})=>{
+  test.setTimeout(90_000);
+  const catalog=await request.get('/game-data/build-page.json').then(response=>response.json());
+  const draft=structuredClone(catalog.demoDraft);
+  draft.demo=false;draft.profile.name='Korean top-up';draft.profile.uid='99991054506';
+  draft.captureSource.capture.capture.subject.uid=draft.profile.uid;
+  delete draft.captureSource.capture.pwg;
+  draft.captureSource.capture.account={...draft.captureSource.capture.account,totalRechargeValue:379872872};
+  draft.account={...draft.account,totalRechargeValue:379872872};
+  await page.addInitScript(value=>localStorage.setItem('tof-build-draft-v1',JSON.stringify(value)),draft);
+  for(const locale of ['en','ru']){
+    await context.addCookies([{name:'tof_locale',value:locale,url:baseURL!}]);
+    await page.setViewportSize(locale==='ru'?{width:844,height:390}:{width:1440,height:900});
+    await page.goto('/tools/build/');
+    await expect(page.locator('article.card')).toContainText(draft.profile.uid);
+    await page.locator('.card .player-row .inspect-trigger').first().press('Enter');
+    const details=page.getByRole('dialog');
+    await expect(details).toContainText(locale==='ru'?'3 798 728,72 KRW (≈ 2 836,46 USD)':'3,798,728.72 KRW (≈ 2,836.46 USD)');
+    const box=await details.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x+box!.width).toBeLessThanOrEqual(locale==='ru'?844:1440);
+    await page.keyboard.press('Escape');
+  }
+});
 test('weapon Up. editing follows generated breakthrough boundaries in EN/RU',async({page,context,baseURL})=>{
   test.setTimeout(90000);
   const catalog=await page.request.get('/game-data/build-page.json').then(response=>response.json());

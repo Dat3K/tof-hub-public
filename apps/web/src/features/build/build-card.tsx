@@ -86,23 +86,23 @@ function progressionSourceProps(stats:BuildCatalog['suppressors'][number]['stats
   };
 }
 /**
- * Own account counters; Top-up uses the user-confirmed TotalRechargeValue / 100 dollar presentation.
+ * Own account counters with the capture's regional Top-up currency.
  */
 /** Account counter rows of a capture (shared with the MMO card header). */
-export function AccountCounterRows({account,locale}:{account?:import('@tof-hub/contracts').AccountCounters;locale:BuildLocale}) {
+export function AccountCounterRows({account,locale,region}:{account?:import('@tof-hub/contracts').AccountCounters;locale:BuildLocale;region?:string|null}) {
   const rows:[{en:string;ru:string},keyof import('@tof-hub/contracts').AccountCounters][]=[
     [{en:'Days logged in',ru:'Дней входа'},'totalLoginDays'],[{en:'Login streak',ru:'Дней подряд'},'continueLoginDays'],
     [{en:'Outfits purchased',ru:'Куплено костюмов'},'buyFashionCount'],[{en:'Packs purchased',ru:'Куплено паков'},'buyGemCount'],
     [{en:'Top-up',ru:'Пополнение'},'totalRechargeValue'],
   ];
-  return <>{account&&rows.map(([label,key])=><div key={key} className={`${styles.detailRow} ${styles.accountCounterRow}`} data-separated={key==='buyFashionCount'||key==='totalRechargeValue'||undefined}><strong>{localizedUi(label,locale)}</strong><span>{typeof account[key]==='number'?(key==='totalRechargeValue'?formatTopUp(account[key]!,locale):formatNumber(account[key]!,locale)):'—'}</span></div>)}</>;
+  return <>{account&&rows.map(([label,key])=><div key={key} className={`${styles.detailRow} ${styles.accountCounterRow}`} data-separated={key==='buyFashionCount'||key==='totalRechargeValue'||undefined}><strong>{localizedUi(label,locale)}</strong><span>{typeof account[key]==='number'?(key==='totalRechargeValue'?formatTopUp(account[key]!,locale,{region}):formatNumber(account[key]!,locale)):'—'}</span></div>)}</>;
 }
 
 function AccountCounters({account,draft,backpack,locale}:{account?:import('@tof-hub/contracts').AccountCounters;draft:BuildDraft;backpack?:Pick<GearDraft,'augmentCount'>[];locale:BuildLocale}) {
   const ru=locale==='ru';
   const augmentationSpent=augmentationTotalValue(draft,backpack);
   return <div className={styles.accountCounters}>
-    <AccountCounterRows account={account} locale={locale}/>
+    <AccountCounterRows account={account} locale={locale} region={resolveServerFromUid(draft.captureSource?.capture.capture.subject.uid??draft.profile.uid)?.regionCode}/>
     {draft.captureSource?.kind==='file'&&<div className={`${styles.detailRow} ${styles.accountCounterRow}`} data-separated><strong>{localizedUi({en:'Augmentations used',ru:'Аугментаций использовано'},locale)}</strong><span>{augmentationSpent===null?'—':formatNumber(augmentationSpent,locale)}</span></div>}
   </div>;
 }

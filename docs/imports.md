@@ -66,6 +66,25 @@ contributes to a build or ranking. Accepted numeric syntax does not establish an
 unknown attribute's game meaning. File sizes, array limits, structure and finite
 number checks still apply.
 
+#### Regional Top-up amounts
+
+`account.totalRechargeValue` retains the raw imported counter. Its display uses
+hundredths of USD for Global and hundredths of Korean won for region `KR`.
+The Korean interpretation was confirmed on 2026-11-30: raw `379872872` displays
+as 3,798,728.72 KRW. Other recharge counters keep their unverified units.
+
+Build account details show original KRW beside approximate USD. The imported
+subject UID determines the region, independently of later profile edits. The
+shared domain conversion uses a dated snapshot of 1 USD = 1339.25 KRW on
+2026-11-30 ([rate source](https://exchangerate.guru/usd/krw/)), marked `≈`.
+For example, 3,798,728.72 KRW ≈ 2,836.46 USD and 1,452,286.89 KRW ≈ 1,084.40 USD.
+This is a display estimate, not a live exchange quote or a purchase-history total.
+Top-up sorting compares the same USD units across regions.
+
+Dual-element Ranking gear icons follow the flat ATK source counted by the scorer,
+including Titan-added ATK. Equal or absent elemental ATK retains the track order.
+Scores and places use their existing rules.
+
 ### Wish
 
 A v2 document contains `export_metadata`, `account`, `batches` and optional `pity_snapshots`.

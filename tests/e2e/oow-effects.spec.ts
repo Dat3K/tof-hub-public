@@ -22,10 +22,10 @@ async function inspectBuffCard(page: Page, screenshot: string) {
 }
 
 for (const [locale, width] of [['en', 1440], ['ru', 390]] as const) {
-  test(`OoW complete effect disclosure isolates modes and fits ${locale} ${width}`, async ({ page, context }) => {
+  test(`OoW complete effect disclosure isolates modes and fits ${locale} ${width}`, async ({ page, context, baseURL }) => {
     test.setTimeout(90000);
     await page.setViewportSize({ width, height: 900 });
-    await context.addCookies([{ name: 'tof_locale', value: locale, domain: 'localhost', path: '/' }]);
+    await context.addCookies([{ name: 'tof_locale', value: locale, url: baseURL! }]);
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.stack || error.message));
     await page.goto('/datamine/oow/?mode=standard&s=23&floor=17', { waitUntil: 'domcontentloaded' });

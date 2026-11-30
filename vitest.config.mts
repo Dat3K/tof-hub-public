@@ -9,6 +9,7 @@ export default defineConfig({
     include: [
       "tests/setup/**/*.{test,spec}.{ts,tsx}",
       "packages/ui/src/**/*.{test,spec}.{ts,tsx}",
+      "packages/game-assets/src/**/*.{test,spec}.{ts,tsx}",
       "packages/game-domain/src/**/*.{test,spec}.{ts,tsx}",
       "packages/contracts/src/**/*.{test,spec}.{ts,tsx}",
       "apps/api/src/**/*.{test,spec}.{ts,tsx}",

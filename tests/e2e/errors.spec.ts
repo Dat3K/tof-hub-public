@@ -290,13 +290,12 @@ test.describe('Root & Edge Routing Resilience', () => {
     await expect(fourPlayersBtn).toBeAttached();
   });
 
-  test('corrupted tof_locale cookie falls back safely to English', async ({ page, context }) => {
+  test('corrupted tof_locale cookie falls back safely to English', async ({ page, context, baseURL }) => {
     await context.addCookies([
       {
         name: 'tof_locale',
         value: 'corrupted_invalid_lang_code_123',
-        domain: 'localhost',
-        path: '/',
+        url: baseURL!,
       },
     ]);
 
@@ -313,13 +312,12 @@ test.describe('Root & Edge Routing Resilience', () => {
     await expect(langTrigger).toContainText('EN');
   });
 
-  test('empty tof_locale cookie falls back safely to English', async ({ page, context }) => {
+  test('empty tof_locale cookie falls back safely to English', async ({ page, context, baseURL }) => {
     await context.addCookies([
       {
         name: 'tof_locale',
         value: '',
-        domain: 'localhost',
-        path: '/',
+        url: baseURL!,
       },
     ]);
 
