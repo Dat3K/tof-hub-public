@@ -13,6 +13,7 @@ export function projectionInteger(env:NodeJS.ProcessEnv,name:string,fallback:num
 }
 
 export function projectionConfig(env:NodeJS.ProcessEnv=process.env) {
+  if(env.RANKING_COMPUTE_ROLE==='gateway'&&env.PROJECTION_ALLOW_PRIMARY!=='true')throw new Error('Primary gateway projection calculation is disabled; use the compute subscriber or the explicit primary override');
   const consumerId=env.PROJECTION_CONSUMER_ID;
   if(!consumerId||!/^[a-z][a-z0-9_-]{0,63}$/.test(consumerId))throw new Error('Set PROJECTION_CONSUMER_ID to a registered consumer');
   const localUrl=env.LOCAL_DATABASE_URL??env.DATABASE_URL;

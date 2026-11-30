@@ -173,7 +173,7 @@ describe('Route Smoke Tests: Every /info Route', () => {
 
       // Matrix cards must be present (rendered with h3 title headings)
       expect(screen.getAllByRole('heading', { level: 3 }).length).toBeGreaterThan(0);
-    });
+    }, 15_000); // Render the full generated catalog even on a busy CI worker.
   });
 
   describe('6. Route: /info/relics (Relics Catalog)', () => {

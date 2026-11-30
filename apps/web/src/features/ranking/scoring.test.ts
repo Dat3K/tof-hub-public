@@ -92,7 +92,7 @@ describe('shared API scoring',()=>{
     expect(card.value).toBeCloseTo(ranking.value,9);
     expect(card.maximum).toBeCloseTo(ranking.maximum,9);
     expect(card.value!/card.maximum*100).toBeCloseTo(ranking.percent,9);
-  });
+  },15_000); // Full generated-catalog scoring needs a stable budget on shared CI workers.
   it.each(['dps','healer'] as const)('counts the larger flat ATK once on either duo orientation for %s',role=>{
     const gear=structuredClone(catalog.example.gear.find(item=>item.id==='reactor')!);
     gear.titan=false;gear.augmented=false;gear.stars=5;gear.augments=[];

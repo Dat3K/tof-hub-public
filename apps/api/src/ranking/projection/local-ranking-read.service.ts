@@ -50,7 +50,7 @@ export class LocalRankingReadService implements OnModuleDestroy {
   private async readinessIn(tx:Prisma.TransactionClient) {
     const [row]=await tx.$queryRaw<Status[]>`SELECT * FROM ranking_read.projection_status`;
     const [revision]=await tx.$queryRaw<Revision[]>`SELECT * FROM ranking_read.cache_revision`;
-    const replica=process.env.DATABASE_ROLE==='subscriber';
+    const replica=process.env.DATABASE_ROLE==='subscriber'||process.env.RANKING_READ_SOURCE==='secondary';
     const contract=process.env.PROJECTION_REPLICA_CONTRACT;
     let sourceReady=!replica,sourceAgeSeconds:number|null=null;
     if(replica&&contract&&/^[a-f0-9]{64}$/.test(contract)) {

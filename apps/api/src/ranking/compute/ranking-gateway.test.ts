@@ -29,6 +29,21 @@ describe('gateway cache and fallback',()=>{
     expect(x.client.version).toHaveBeenCalledOnce();expect(x.client.compute).toHaveBeenCalledOnce();
     expect(x.local.versionedSnapshot).not.toHaveBeenCalled();expect(x.fallback).not.toHaveBeenCalled();
   });
+  it('never computes on primary when secondary-only mode loses the peer',async()=>{
+    vi.stubEnv('RANKING_SECONDARY_ONLY','true');
+    const x=setup();x.client.compute.mockResolvedValue(null as never);
+    await expect(x.gateway.read('players',query,x.fallback)).rejects.toThrow('Secondary ranking compute is unavailable');
+    expect(x.local.versionedSnapshot).not.toHaveBeenCalled();expect(x.fallback).not.toHaveBeenCalled();
+  });
+  it('keeps serving a validated cache HIT in secondary-only mode without calculating locally',async()=>{
+    vi.stubEnv('RANKING_SECONDARY_ONLY','true');
+    const x=setup();await x.gateway.read('players',query,x.fallback);x.client.compute.mockResolvedValue(null as never);
+    expect((await x.gateway.read('players',query,x.fallback))?.total).toBe(1);
+    expect(x.client.compute).toHaveBeenCalledOnce();expect(x.fallback).not.toHaveBeenCalled();
+    x.authority.coreRevision='4';
+    await expect(x.gateway.read('players',query,x.fallback)).rejects.toThrow('Secondary ranking compute is unavailable');
+    expect(x.fallback).not.toHaveBeenCalled();
+  });
   it('cannot reuse an old source version after an import; requires caught-up fallback',async()=>{
     const x=setup();await x.gateway.read('players',query,x.fallback);x.authority.coreRevision='4';
     await expect(x.gateway.read('players',query,x.fallback)).rejects.toThrow('Local ranking is catching up');

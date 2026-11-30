@@ -84,6 +84,10 @@ export class RankingGatewayService implements OnApplicationBootstrap,OnModuleDes
       const cached=await this.cache.get<T>(cacheQuery,namespace+'compute-v1:'+computeVersionKey(this.localSelected),board);
       if(cached)return cached;
     }
+    if(process.env.RANKING_SECONDARY_ONLY==='true') {
+      this.metrics.unavailable++;
+      throw new ServiceUnavailableException({code:'RANKING_PREPARING',message:'Secondary ranking compute is unavailable'});
+    }
     const fallbackKey=createHash('sha256').update(JSON.stringify([board,query,authority.coreRevision,authority.pioneerRevision,authority.completionRevision])).digest('hex');
     const existing=this.fallbackFlights.get(fallbackKey);
     if(existing)return existing as Promise<CachedRanking<T>>;

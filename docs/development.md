@@ -92,6 +92,15 @@ Never edit generated JSON to fix a bug; the next pipeline run will overwrite it.
 
 ## Repository hygiene
 
+For an externally managed gateway/compute pair, `RANKING_SECONDARY_ONLY=true`
+disables calculation fallback on the primary gateway. It serves a current cache
+or returns an unavailable result when the compute peer cannot answer. A projection
+worker configured with the `gateway` role refuses to calculate unless an operator
+explicitly supplies `PROJECTION_ALLOW_PRIMARY=true` for that worker process. With
+`RANKING_READ_SOURCE=secondary`, the restricted ranking reader also checks the
+subscriber contract and replication heartbeat. Core writes retain their separate
+authoritative connection; peer networking and credentials are installation settings.
+
 The repository holds code, contracts, tests, configuration templates and documentation. Generated data, game images, binaries, caches, local environments and credentials stay out of Git.
 
 Before committing:
