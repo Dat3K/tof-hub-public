@@ -803,7 +803,8 @@
   text-transform: uppercase;
   color: #aebecd;
   margin: 0 0 8px;
-  font-weight: 500
+  font-weight: 500;
+  overflow-wrap: anywhere
 }
 .preview :global(.system-media) {
   display: flex;

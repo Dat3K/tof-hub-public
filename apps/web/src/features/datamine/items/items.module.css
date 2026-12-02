@@ -226,6 +226,9 @@
   text-align: inherit;
   text-transform: inherit;
   cursor: pointer;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .sortHeader:hover,

@@ -21,7 +21,7 @@
 .affiliations b {font-weight:500;color:#edf2f8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:10rem}
 .profileCs {display:flex;gap:1rem;font-size:0.8125rem;line-height:1.0625rem;color:#b7c6d4;white-space:nowrap;font-variant-numeric:tabular-nums}
 .profileCs b {color:#edf2f8;font-weight:600;margin-left:0.25rem}
-.profileAug {margin-left:1rem}
+.profileAug {display:inline-block;max-width:100%;margin-left:1rem;overflow-wrap:anywhere}
 .player {line-height:1.15;overflow-wrap:anywhere}
 .headerCenter {flex:1 1 20rem;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0.375rem 0.875rem;min-width:0}
 .headerStatus {font-size:0.75rem;color:var(--build-card-meta)}
@@ -74,9 +74,9 @@
 .statIcon {display:inline-block;width:0.875rem;height:0.875rem;object-fit:contain;flex:none;vertical-align:-0.125rem;filter:brightness(0) invert(1);opacity:.78}
 .healthRow,.critRow {display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:0.375rem 0.75rem;font-size:0.75rem}
 .healthRow {padding-bottom:0.625rem;border-bottom:1px solid var(--surface-border)}
-.healthRow>div,.critRow>div {display:flex;align-items:baseline;gap:0.375rem}
+.healthRow>div,.critRow>div {display:flex;align-items:baseline;flex-wrap:wrap;gap:0.375rem}
 /* Plain inline labels: an inline-flex label would take its baseline from the icon, dropping the value beside it. */
-.healthRow>div>span,.critRow>div>span {color:#c4d0db;white-space:nowrap}
+.healthRow>div>span,.critRow>div>span {flex-shrink:0;color:#c4d0db;white-space:nowrap}
 .healthRow>div>span .statIcon,.critRow>div>span .statIcon {margin-right:0.3125rem}
 .healthRow b,.critRow b {font-weight:650;font-variant-numeric:tabular-nums}
 .critRow {padding:0.625rem 0;border-bottom:1px solid var(--surface-border)}
@@ -152,7 +152,7 @@
 .gearName>div {display:flex;align-items:baseline;gap:0.25rem;min-width:0}
 .gearName b {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.8125rem;font-weight:600}
 .gearName small {flex:none;color:#a6b6c6;font-size:0.625rem}
-.gearName>span {display:block;margin-top:1px;color:#d8b979;font-size:0.625rem;white-space:nowrap}
+.gearName>span {display:block;margin-top:1px;color:#d8b979;font-size:0.625rem;white-space:normal;overflow-wrap:anywhere}
 .gearName>span[data-stage=augmented] {color:var(--color-accent,#2ba6df)}.gearName>span[data-stage=normal] {color:#a6b6c6}
 .equipmentHeading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem 1rem;margin-bottom:0.5625rem}
 .equipmentHeading h2 {margin:0}

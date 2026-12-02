@@ -728,11 +728,16 @@
 
   .exportInfo {
     padding: 0.125rem 0.3125rem;
+    max-width: 7rem;
+    min-width: 0;
   }
 
   .versionBadge {
     font-size: 0.65625rem;
     padding: 1px 0.25rem;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .nav {

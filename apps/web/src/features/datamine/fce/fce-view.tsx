@@ -418,10 +418,11 @@ export function FceView({ initialData, initialCards, initialMode, initialBoss, s
     }
 
     visualElement.style.setProperty('--fce-name-scale', String(activeBoss.name_scale ?? 1));
-    const nameElement = visualElement.querySelector<HTMLElement>(`.${styles.cardName}`);
+    const nameElement = visualElement.querySelector<HTMLElement>(`.${styles.cardNameText}`);
     const nameWidth = activeBoss.name_width ?? 620;
     if (nameElement && nameElement.scrollWidth > nameWidth) {
-      const fittedScale = Math.max(0.72, nameWidth / nameElement.scrollWidth);
+      const baseScale = activeBoss.name_scale ?? 1;
+      const fittedScale = baseScale * nameWidth / nameElement.scrollWidth;
       visualElement.style.setProperty('--fce-name-scale', fittedScale.toFixed(4));
     }
   }, [activeBoss, displayName, mechanicsList, currentLocale]);
@@ -608,7 +609,7 @@ export function FceView({ initialData, initialCards, initialMode, initialBoss, s
                           </span>
                         </span>
                       )}
-                      {displayName}
+                      <span className={styles.cardNameText}>{displayName}</span>
                     </span>
                   </div>
 

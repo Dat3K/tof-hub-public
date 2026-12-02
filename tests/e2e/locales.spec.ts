@@ -2,6 +2,47 @@ import { test, expect } from '@playwright/test';
 import { LANGUAGES, SUPPORTED_LOCALES, getLanguageMenuLocale } from '../../packages/i18n/src/constants';
 
 for (const locale of SUPPORTED_LOCALES) {
+  test(`translated captions and compact metrics fit their containers: ${locale}`,async ({page,context,baseURL}) => {
+    test.setTimeout(120000);
+    await context.addCookies([{name:'tof_locale',value:locale,url:baseURL!}]);
+    const contained = async (selector:string) => {
+      const nodes=page.locator(selector);
+      await expect(nodes.first()).toBeVisible();
+      expect(await nodes.evaluateAll(elements => elements.every(element => {
+        const bounds=element.getBoundingClientRect();
+        const range=document.createRange();range.selectNodeContents(element);
+        return element.scrollWidth<=element.clientWidth+1&&Array.from(range.getClientRects()).every(rect=>rect.left>=bounds.left-1&&rect.right<=bounds.right+1);
+      }))).toBe(true);
+    };
+    await page.setViewportSize({width:1280,height:900});
+    await page.goto('/info/');
+    await contained('[class*="rosterSlot"]');
+    await page.setViewportSize({width:320,height:900});
+    await page.goto('/info/arts/');
+    await contained('[class*="downloadLink"]');
+    await page.goto('/tools/queue/');
+    await contained('h1');
+    await page.goto('/tools/wish/');
+    await contained('[class*="metricValue"],[class*="pureWinRateValue"]');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  });
+}
+
+for (const locale of ['en','de','fr','ja']) test(`FCE fits a translated boss name inside its title plate: ${locale}`,async ({page,context,baseURL}) => {
+  await context.addCookies([{name:'tof_locale',value:locale,url:baseURL!}]);
+  await page.goto('/datamine/fce/?mode=mmo');
+  await expect(page.locator('[class*="cardViewport"]')).toHaveAttribute('data-ready','true');
+  for (const width of [320,1280]) {
+    await page.setViewportSize({width,height:900});
+    await expect.poll(() => page.locator('[class*="cardNameText"]').evaluate(node => {
+      const bounds=node.getBoundingClientRect();
+      const plate=node.closest('[class*="cardName_"]')!.getBoundingClientRect();
+      return bounds.left>=plate.left-1&&bounds.right<=plate.right+1;
+    })).toBe(true);
+  }
+});
+
+for (const locale of SUPPORTED_LOCALES) {
   test(`Simulacra accepts the exact ${locale} culture and retains a usable catalog`, async ({ page, context, baseURL }) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));

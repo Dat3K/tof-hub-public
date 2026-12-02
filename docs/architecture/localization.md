@@ -1,5 +1,25 @@
 # Localization
 
+## Layout checks (2026-12-02)
+
+Translated labels must fit their controls at 320px as well as on desktop. Long
+words may wrap within queue/editorial headings, Info roster captions, artwork
+download actions, handbook guide headers and Build system captions. Wish's narrow
+win-rate metric occupies a complete row so its two percentages remain readable;
+history rarity actions size to their translated label. OoW hides the unused wave
+header with the same breakpoint as the wave column and reflows its mobile columns.
+FCE reuses its name-fitting calculation without an English-sized minimum scale.
+Simulacra's visual reference is retained; only provenance labels and
+table names gain word wrapping.
+
+Snapshot provenance is independent of Global version comparison. The header reads
+`game-data/release-manifest.json` first (`snapshot.version` / `gameVersion`,
+`snapshot.exportedAt`, `snapshot.sources`) and displays those values while the API
+comparison is pending or unavailable. An unavailable comparison never proves that
+the dataset is current. The API and generated tracker fallback still determine
+only comparison status. Coverage: `use-version-status.test.tsx`,
+`tests/e2e/version-status-hover.spec.ts` and `tests/e2e/locales.spec.ts`.
+
 There are two separate translation systems:
 
 - **Game text** (names, descriptions, enemy names) comes from the client's localization files and is produced by the pipeline.

@@ -723,7 +723,7 @@
 }
 
 .root :global(.guide-multype-sub__pill) {
-  padding: 0.625rem 0.8125rem;
+  padding: 0.625rem 0.5rem;
   border-radius: 0.75rem;
   border: 1px solid rgba(0, 0, 0, 0.07);
   background: rgba(255, 255, 255, 0.65);
@@ -744,6 +744,7 @@
   font-weight: 600;
 }
 .root :global(.guide-multype-sub__pill-meta) {
+  overflow-wrap: anywhere;
   font-size: 0.6875rem;
   color: rgba(0, 0, 0, 0.65);
   margin-top: 0.1875rem;
@@ -1282,6 +1283,7 @@
   background: rgba(0, 0, 0, 0.35);
   border-bottom: 1px solid var(--dm-border, rgba(255, 255, 255, 0.08));
   white-space: normal;
+  overflow-wrap: anywhere;
   line-height: 1.35;
   vertical-align: bottom;
 }

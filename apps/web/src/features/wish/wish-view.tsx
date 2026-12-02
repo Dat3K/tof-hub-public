@@ -394,7 +394,7 @@ export function WishView() {
                   </div>
                   <div className="min-w-0 rounded-md border border-white/10 bg-white/[0.035] px-2 py-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="min-w-0 whitespace-nowrap text-[0.5rem] font-bold uppercase tracking-tight text-slate-300">{localeText(locale)('Standard Characters', 'Персонажи стандарта')}</p>
+                      <p className="min-w-0 wrap-anywhere text-[0.5rem] font-bold uppercase tracking-tight text-slate-300">{localeText(locale)('Standard Characters', 'Персонажи стандарта')}</p>
                       <p className="shrink-0 font-mono text-xs font-bold text-white">{profile.pullsByTrack.standard_weapon}</p>
                     </div>
                     <p className="mt-0.5 text-[0.5625rem] leading-snug text-slate-400">
@@ -403,7 +403,7 @@ export function WishView() {
                   </div>
                   <div className="min-w-0 rounded-md border border-slate-300/15 bg-slate-300/[0.04] px-2 py-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="min-w-0 whitespace-nowrap text-[0.5rem] font-bold uppercase tracking-tight text-slate-300">{localeText(locale)('Standard Matrices', 'Матрицы стандарта')}</p>
+                      <p className="min-w-0 wrap-anywhere text-[0.5rem] font-bold uppercase tracking-tight text-slate-300">{localeText(locale)('Standard Matrices', 'Матрицы стандарта')}</p>
                       <p className="shrink-0 font-mono text-xs font-bold text-white">{profile.pullsByTrack.standard_matrix}</p>
                     </div>
                     <p className="mt-1 text-[0.5625rem] text-slate-400">{formatWishPosition(standardMatrixPity.currentPity)}/{standardMatrixPity.pityTarget} {t.accountPity}</p>

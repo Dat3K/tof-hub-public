@@ -12,6 +12,7 @@ import { createLocaleCopies, LANGUAGES, SUPPORTED_LOCALES, type Locale } from '@
 
 let cachedStatusPromise: Promise<SiteVersionStatusData> | null = null;
 let cachedStatus: SiteVersionStatusData | null = null;
+let cachedManifestPromise: Promise<ReleaseManifest | null> | null = null;
 const VERSION_STATUS_REQUEST_TIMEOUT_MS = 5000;
 
 async function fetchVersionStatusResource(url: string): Promise<Response> {
@@ -41,6 +42,15 @@ export async function fetchReleaseManifest(
   } catch {
     return null;
   }
+}
+
+/** Share local provenance between the immediate snapshot and background comparison. */
+function getReleaseManifestCached(): Promise<ReleaseManifest | null> {
+  return cachedManifestPromise ??= fetchReleaseManifest();
+}
+
+export function getSnapshotVersionStatusCached(): Promise<SiteVersionStatusData> {
+  return loadSiteVersionStatus({liveGlobalVersion: null});
 }
 
 /**
@@ -99,7 +109,7 @@ export async function loadSiteVersionStatus(
   const manifest =
     options.manifest !== undefined
       ? options.manifest
-      : await fetchReleaseManifest(options.baseUrl);
+      : await (options.baseUrl ? fetchReleaseManifest(options.baseUrl) : getReleaseManifestCached());
 
   const datasetVersion = manifest?.snapshot?.version || manifest?.gameVersion || null;
 
@@ -185,4 +195,5 @@ export async function getVersionStatusCached(
 export function _resetVersionStatusCache(): void {
   cachedStatus = null;
   cachedStatusPromise = null;
+  cachedManifestPromise = null;
 }

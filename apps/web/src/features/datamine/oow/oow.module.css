@@ -677,6 +677,7 @@
   align-items: center;
   justify-content: center;
   padding: 0 0.625rem;
+  overflow-wrap: anywhere;
 }
 
 .gridRow {
@@ -2015,7 +2016,7 @@
   .waveDistributionBar {
     display: none;
   }
-  .waveHeader {
+  .gridHeader > .waveHeader {
     display: none;
   }
 }
@@ -2025,7 +2026,15 @@
     padding: 0.75rem 0.75rem 0;
   }
   .floorGrid {
-    grid-template-columns: 3.5rem 6rem 5.625rem 2.625rem 1fr;
+    grid-template-columns: 2.75rem minmax(0, 1.1fr) minmax(0, 1fr) 2rem minmax(3.5rem, 1fr);
+  }
+  .gridHeader > div {
+    padding-inline: 0.25rem;
+  }
+  .hpCell,
+  .maxHpCell {
+    min-width: 0;
+    padding-inline: 0.25rem;
   }
   .chevronCell {
     display: none;

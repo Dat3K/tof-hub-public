@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { SiteVersionStatusData } from './types';
 import { VERSION_STATUS_STRINGS } from './strings';
-import { getVersionStatusCached, _resetVersionStatusCache } from './loader';
+import { getSnapshotVersionStatusCached, getVersionStatusCached, _resetVersionStatusCache } from './loader';
 import { createLocaleCopies } from '@tof-hub/i18n';
 
 const DEFAULT_LOADING_STATE: SiteVersionStatusData = {
@@ -19,7 +19,6 @@ const DEFAULT_LOADING_STATE: SiteVersionStatusData = {
   checkedAt: null,
   labels: VERSION_STATUS_STRINGS,
 };
-const VERSION_STATUS_UI_TIMEOUT_MS = 6000;
 
 export function useVersionStatus(initialData?: Partial<SiteVersionStatusData>) {
   const [status, setStatus] = useState<SiteVersionStatusData>(() => {
@@ -34,29 +33,21 @@ export function useVersionStatus(initialData?: Partial<SiteVersionStatusData>) {
   });
 
   const [isLoading, setIsLoading] = useState<boolean>(!initialData?.state || initialData.state === 'loading');
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
+    const request = ++requestId.current;
     setIsLoading(true);
     try {
-      const data = await Promise.race([
-        getVersionStatusCached(),
-        new Promise<SiteVersionStatusData>((resolve) => {
-          window.setTimeout(() => {
-            resolve({
-              ...DEFAULT_LOADING_STATE,
-              state: 'unavailable',
-            });
-          }, VERSION_STATUS_UI_TIMEOUT_MS);
-        }),
-      ]);
-      setStatus(data);
+      const snapshot = await getSnapshotVersionStatusCached();
+      if (request !== requestId.current) return;
+      setStatus(snapshot);
+      const data = await getVersionStatusCached();
+      if (request === requestId.current) setStatus(data);
     } catch {
-      setStatus({
-        ...DEFAULT_LOADING_STATE,
-        state: 'unavailable',
-      });
+      if (request === requestId.current) setStatus(previous => ({...previous, state: 'unavailable'}));
     } finally {
-      setIsLoading(false);
+      if (request === requestId.current) setIsLoading(false);
     }
   }, []);
 
@@ -65,7 +56,8 @@ export function useVersionStatus(initialData?: Partial<SiteVersionStatusData>) {
     if (initialData?.state && initialData.state !== 'loading') {
       return;
     }
-    load();
+    void load();
+    return () => { requestId.current++; };
   }, [load, initialData?.state]);
 
   const reload = useCallback(async () => {

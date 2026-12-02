@@ -645,6 +645,7 @@
   letter-spacing: 0.13em;
   text-transform: uppercase;
   color: #b9b7b2;
+  overflow-wrap: anywhere;
 }
 
 .metricValue {
@@ -1174,6 +1175,9 @@
     min-height: calc(65 * var(--ui-unit));
     border: 1px solid rgba(255, 255, 255, 0.09);
     padding-left: calc(11 * var(--ui-unit));
+  }
+  .metric.winRateWithPure {
+    grid-column: 1 / -1;
   }
   .period {
     max-width: 80%;

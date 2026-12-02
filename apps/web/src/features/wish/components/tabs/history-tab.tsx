@@ -547,7 +547,7 @@ export function HistoryTab({
                   type="button"
                   onClick={() => handleRaritySelect(r)}
                   aria-pressed={filters.rarity === r}
-                  className={`w-8 h-8 rounded-full text-xs font-black transition-all flex items-center justify-center ${
+                  className={`min-w-8 min-h-8 px-2 py-1 rounded-full text-xs font-black transition-all flex items-center justify-center ${
                     filters.rarity === r
                       ? 'bg-[#fbbf24] text-black shadow-[0_0_0_1px_#fde68a,0_0_0.625rem_rgba(251,191,36,0.25)]'
                       : 'bg-[var(--surface-panel)] text-[#9ca3af] hover:bg-[#202534] hover:text-white border border-white/5'

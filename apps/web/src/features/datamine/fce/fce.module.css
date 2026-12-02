@@ -493,6 +493,10 @@
   justify-content: center;
 }
 
+.cardNameText {
+  flex-shrink: 0;
+}
+
 .cardLevelBadge {
   position: absolute;
   right: calc(100% + calc(20 * var(--ui-unit)));

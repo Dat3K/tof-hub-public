@@ -272,7 +272,7 @@ export function QueueView() {
     <div className="mx-auto max-w-5xl">
       <header className="mb-5 mt-3 border-l-2 border-sky-400/70 pl-4">
         <p className="text-[0.6875rem] font-bold tracking-[0.23em] text-sky-300">{t('TOOLS / QUEUE')}</p>
-        <h1 className="mt-1 text-3xl font-black tracking-tight text-white md:text-4xl">{t('Processing queue')}</h1>
+        <h1 className="mt-1 wrap-anywhere text-3xl font-black tracking-tight text-white md:text-4xl">{t('Processing queue')}</h1>
         <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-300">{(board?.limits.maxRunning??1)>1
           ?t('Different types run in parallel; one operation at a time per type.','Разные типы выполняются параллельно; по одной операции каждого типа.')
           :t('Imports and saved builds run here, one at a time. Follow your action here or on the page that sent it.')}</p>

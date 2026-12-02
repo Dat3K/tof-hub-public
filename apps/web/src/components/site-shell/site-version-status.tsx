@@ -96,12 +96,12 @@ export function SiteVersionStatus({
 
   // Determine badge text
   let badgeText: string;
-  if (effectiveState === 'loading') {
-    badgeText = strings.loading;
-  } else if (effectiveState === 'unavailable' || !effectiveVersion) {
-    badgeText = strings.versionUnavailable;
-  } else {
+  if (effectiveVersion) {
     badgeText = effectiveVersion;
+  } else if (effectiveState === 'loading') {
+    badgeText = strings.loading;
+  } else {
+    badgeText = strings.versionUnavailable;
   }
 
   // Determine aria-label
