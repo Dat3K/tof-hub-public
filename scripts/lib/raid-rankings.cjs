@@ -66,7 +66,7 @@ function addRaidCapture(dataset, input, raids) {
   if (!dataset.seasons.some(season => season.id === input.seasonId)) dataset.seasons.push({id: input.seasonId, label: input.seasonId, bossLabel: input.bossLabel, raidId: matches.length === 1 ? matches[0].id : null, raidJoin: matches.length === 1 ? 'unique-boss-name' : 'unresolved'});
   dataset.boards.push({id: input.source.id, seasonId: input.seasonId, sourceId: input.source.id,
     scope: {kind: 'region', region: input.region, ...(input.subregion ? {subregion: input.subregion} : {}), serverId: null, serverName: null},
-    coverage: 'partial', capturedAt: input.source.observedAt, raw: {...input.response.raw, rankKey: input.response.rankKey, server: input.response.server},
+    coverage: 'partial', capturedAt: input.source.observedAt, raw: {...input.response.raw, rankKey: input.response.rankKey, server: input.response.server, ...(input.snapshotPolicy === 'latest' ? {snapshotPolicy: 'latest'} : {})},
     entries: input.response.entries.map(entry => {
       const props = entry.properties, ticks = BigInt(props.RacingUseTimeTrue);
       assert.ok(ticks >= 0n && ticks <= BigInt(Number.MAX_SAFE_INTEGER) * 10000n);

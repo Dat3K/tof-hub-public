@@ -120,12 +120,21 @@ describe('raid ranking observations', () => {
     expect(stats.bestEntryId).toBe('row-1');
     expect(stats.bestResonance).toBe('2');
   });
-  it('retains known historical results when a newer partial response is empty', () => {
+  it('retains known historical results when a newer legacy partial response is empty', () => {
     const history = {...board([['Alice']]), coverage: 'summary' as const, capturedAt: null};
     const empty = {...board([]), id: 'empty'};
     expect(latestRaidBoards([history, empty])).toEqual([history]);
     expect(latestRaidBoards([empty, history])).toEqual([history]);
     expect(latestRaidBoards([history, {...empty, coverage: 'complete'}])[0].id).toBe('empty');
+  });
+  it('uses the latest standalone snapshot as current, including empty or shorter rankings',()=>{
+    const old=board([['Alice'],['Bob']]);
+    const next={...board([]),id:'new',capturedAt:'2026-12-02T10:00:00Z',raw:{snapshotPolicy:'latest'}};
+    expect(latestRaidBoards([old,next])).toEqual([next]);
+    expect(latestRaidBoards([next,old])).toEqual([next]);
+    const shorter={...next,entries:[old.entries[1]]};
+    expect(latestRaidBoards([old,shorter])).toEqual([shorter]);
+    expect(old.entries).toHaveLength(2);
   });
   it('prefers a roster over a same-date summary and keeps PS regional scopes separate', () => {
     const summary = {...board([['Alice']]), capturedAt: null}; summary.entries[0].members = null;

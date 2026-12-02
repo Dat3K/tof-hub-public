@@ -105,9 +105,10 @@ export function latestRaidBoards(boards: RaidRankingBoard[]): RaidRankingBoard[]
   for (const board of boards) {
     const key = JSON.stringify([board.seasonId, board.scope.kind, board.scope.region, board.scope.subregion, board.scope.serverId]);
     const previous = selected.get(key);
-    // An empty partial response does not invalidate a previously observed result.
-    if (previous?.entries.length && board.coverage === 'partial' && !board.entries.length) continue;
-    if (board.entries.length && previous?.coverage === 'partial' && !previous.entries.length) {
+    // An explicit latest-snapshot policy includes empty responses.
+    // Keep the legacy rule for old unconfirmed empty partial captures.
+    if (previous?.entries.length && board.coverage === 'partial' && !board.entries.length && board.raw?.snapshotPolicy !== 'latest') continue;
+    if (board.entries.length && previous?.coverage === 'partial' && !previous.entries.length && previous.raw?.snapshotPolicy !== 'latest') {
       selected.set(key, board);
       continue;
     }
