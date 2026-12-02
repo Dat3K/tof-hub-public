@@ -262,4 +262,33 @@ describe('inspect environment gate',()=>{
     await expect(service.import(seal({...base,export_metadata:{...base.export_metadata,scan:scanFixture('live')},players:[{}, {scan:scanFixture()}]}))).rejects.toThrow('cannot enter Ranking');
     expect(writes).toBe(0);
   });
+  it('accepts verified Taiwan Live without confusing its server prefix with a test client',async()=>{
+    process.env.WISH_IMPORT_PRIVATE_KEY_PEM=pair.privateKey.export({type:'pkcs8',format:'pem'}).toString();
+    const store=vi.fn(async()=>({duplicate:false}));
+    const service=new InspectImportService({store} as never);
+    const scan={...scanFixture('live'),distribution:'taiwan-live',install:{status:'verified',distribution:'taiwan-live',
+      resourceBranch:'OBPC_2_5',launcherBranch:'HTTwOB',appId:'2000003',cdn:'taiwan',appVersion:null,resVersion:null,reasons:[]}};
+    const player={uid:'1150003123456',role_id:null,name:'TW Live fixture',level:null,cs:null,max_cs:null,guild:null,title:null,
+      properties:{},last_seen_at:'2026-10-10T12:00:00Z',profile_captured_at:null,scan};
+    const result=await service.import(seal({version:1,export_metadata:{exporter_name:'fixture',exporter_version:'2.2.4',scan},
+      observer:{uid:player.uid,role_id:null,server_id:'1150003'},players:[player]}));
+    expect(result).toMatchObject({stored:1,rejected:0,region:'TW'});
+    expect(store).toHaveBeenCalledOnce();
+  });
+
+  it('reports an unresolved capture with actionable source details before any player writes',async()=>{
+    process.env.WISH_IMPORT_PRIVATE_KEY_PEM=pair.privateKey.export({type:'pkcs8',format:'pem'}).toString();
+    const store=vi.fn();const service=new InspectImportService({store} as never);
+    const scan={...scanFixture(),environment:'unknown',environmentSource:'unknown',distribution:'unknown',install:undefined};
+    try {
+      await service.import(seal({version:1,export_metadata:{exporter_name:'fixture',exporter_version:'2.2.4',scan},
+        observer:{uid:null,role_id:null,server_id:null},players:[{}]}));
+      expect.fail('Expected unresolved source rejection');
+    } catch(error) {
+      expect((error as {getResponse():unknown}).getResponse()).toMatchObject({code:'CAPTURE_CLIENT_UNRESOLVED',environment:'unknown',distribution:'unknown'});
+      expect((error as Error).message).toContain('update the capture app');
+      expect((error as Error).message).not.toContain('Test-server');
+    }
+    expect(store).not.toHaveBeenCalled();
+  });
 });

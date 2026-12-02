@@ -16,7 +16,7 @@ import {PLAYER_STORE} from '../players/players.module';
 import {ForeignRegionError,RefusedServerError,type PlayerStoreService} from '../players/player-store.service';
 import {scoringFingerprint} from '../players/scoring-revision';
 import {snapshotFromInspect,type InspectPayload} from '../players/inspect-snapshot';
-import {SEALED_FILES,CaptureSessionSchema,canPublishGearCapture,isPioneerCapture,isBlockedCaptureClient,resolvePlayerServer} from '@tof-hub/contracts';
+import {SEALED_FILES,CaptureSessionSchema,canPublishGearCapture,isPioneerCapture,isBlockedCaptureClient,resolveCaptureScan,resolvePlayerServer,type CaptureSession} from '@tof-hub/contracts';
 import {PioneerService} from './pioneer/pioneer.service';
 import {loadScoringCatalog} from '../players/scoring-catalog';
 import {importProjectionFingerprint,importWriteMode} from '../players/source-import';
@@ -49,6 +49,17 @@ export function recoveryVersion() {
 function invalidPlayer(error:unknown) {
   return error instanceof z.ZodError||error instanceof ForeignRegionError||error instanceof RefusedServerError
     ||(error instanceof HttpException&&[400,422].includes(error.getStatus()));
+}
+
+/** Preserve the actual source refusal, rather than calling every unresolved client a test server. */
+function captureAdmissionError(scan:CaptureSession|undefined,expectedPioneer?:boolean) {
+  const source=resolveCaptureScan(scan);
+  const mismatch=isBlockedCaptureClient(source)||(expectedPioneer!==undefined&&isPioneerCapture(source)!==expectedPioneer);
+  const code=mismatch?'CAPTURE_POOL_MISMATCH':'CAPTURE_CLIENT_UNRESOLVED';
+  const reason=mismatch?'the source client does not match this import pool'
+    :'the game client or environment could not be verified; update the capture app and start a new capture from the running game';
+  return new BadRequestException({message:`Players capture cannot enter Ranking: ${reason}.`,
+    code,environment:source?.environment??'unknown',distribution:source?.distribution??'unknown',installStatus:source?.install?.status??'unknown'});
 }
 
 const bundleObjectSchema=z.object(PlayerImportBundleSchema.shape).passthrough();
@@ -183,7 +194,7 @@ export class InspectImportService implements OnModuleInit {
     const observationsOnly=!!distribution&&['korea-dev','taiwan-dev'].includes(canonicalTestDistribution(distribution));
     const pioneer=isPioneerCapture(bundle.export_metadata.scan);
     if(pioneer&&!this.pioneer)throw new ServiceUnavailableException('Pioneer storage is not configured');
-    if(!observationsOnly&&(isBlockedCaptureClient(bundle.export_metadata.scan)||(!pioneer&&!canPublishGearCapture(bundle.export_metadata.scan))))throw new BadRequestException('Test-server and unresolved players cannot enter Ranking');
+    if(!observationsOnly&&(isBlockedCaptureClient(bundle.export_metadata.scan)||(!pioneer&&!canPublishGearCapture(bundle.export_metadata.scan))))throw captureAdmissionError(bundle.export_metadata.scan);
     const negative:NegativeCombatScoreObservation[]=owner?[{uid:owner.uid,cs:owner.cs,
       scan:captureObservationScan(bundle.export_metadata.scan),capturedAt:owner.captured_at}]:[];
     const observations:TestAccountObservation[]=owner?[{uid:owner.uid,roleId:owner.role_id,nickname:owner.name,
@@ -211,7 +222,7 @@ export class InspectImportService implements OnModuleInit {
         if(observationsOnly) {
           const own=testCaptureDistribution(parsed.data);
           if(!own||canonicalTestDistribution(own)!==canonicalTestDistribution(distribution!))throw new BadRequestException('Mixed test-client sources');
-        } else if(isBlockedCaptureClient(parsed.data)||isPioneerCapture(parsed.data)!==pioneer||(!pioneer&&!canPublishGearCapture(parsed.data)))throw new BadRequestException('Test-server and unresolved players cannot enter Ranking');
+        } else if(isBlockedCaptureClient(parsed.data)||isPioneerCapture(parsed.data)!==pioneer||(!pioneer&&!canPublishGearCapture(parsed.data)))throw captureAdmissionError(parsed.data,pioneer);
       }
       const parsed=playerSchema.safeParse(raw);
       if(!owner||!parsed.success||(parsed.data.uid!==owner.uid&&parsed.data.role_id!==owner.role_id))profileCount++;

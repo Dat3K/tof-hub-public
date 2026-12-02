@@ -25,18 +25,37 @@ export class NotificationImportFiles {
     const sha256=job?.archiveSha256??event.files?.[0]?.sha256??job?.requestHash;
     if(!sha256)return 'unhandled';
     const kind=event.action==='build-import'?'build':'players';
-    const key=`${event.environment}:file:${kind}:${sha256}`;
-    const existing=await this.prisma.notificationMessage.findUnique({where:{id:key}});
-    if(!allowCreate&&!existing)return 'handled';
     const file=await this.prisma.notificationImportFile.findFirst({where:{environment:event.environment,kind,sha256,part:1},
       select:{messageId:true,createdAt:true,ownerUid:true,ownerNickname:true}});
+    // A refused source has no accepted archive. Fresh seals of the same refused
+    // capture must update one diagnostic instead of producing a card per attempt.
+    const sourceRefusal=kind==='players'&&!file&&event.state==='failed'&&event.code==='400'
+      &&event.message?.includes('cannot enter Ranking')&&event.requester;
+    const refusalKey=sourceRefusal?createHash('sha256').update(JSON.stringify([event.requester,event.message,event.at.slice(0,10)])).digest('hex'):null;
+    const key=refusalKey?`${event.environment}:file:players:refused:${refusalKey}`:`${event.environment}:file:${kind}:${sha256}`;
+    const existing=await this.prisma.notificationMessage.findUnique({where:{id:key}});
+    if(!allowCreate&&!existing)return 'handled';
     // Give the independent archive sender time to post the document first.
-    if(!existing&&file&&!file.messageId&&Date.now()-file.createdAt.getTime()<60_000)return 'deferred';
+    if(file&&!file.messageId)return 'deferred';
     const jobs=await this.prisma.queueJob.findMany({where:{kind:event.action,archiveSha256:sha256},orderBy:{seq:'desc'},take:5,
       select:{id:true,seq:true,kind:true,state:true,createdAt:true,startedAt:true,finishedAt:true,result:true,error:true,
         completedUnits:true,totalUnits:true,attempts:true,quarantinedAt:true,lastErrorCode:true}});
     const text=importFileNotificationText(event,sha256,jobs as ImportFileJob[],file??undefined);
-    if(existing) {
+    if(file?.messageId) {
+      try {
+        await telegram.call('editMessageCaption',{chat_id:owner,message_id:file.messageId,caption:text});
+        await this.prisma.notificationMessage.upsert({where:{id:key},create:{id:key,messageId:file.messageId},update:{messageId:file.messageId}});
+        return 'handled';
+      } catch(error) {
+        if(error instanceof TelegramFailure&&error.unchanged) {
+          await this.prisma.notificationMessage.upsert({where:{id:key},create:{id:key,messageId:file.messageId},update:{messageId:file.messageId}});
+          return 'handled';
+        }
+        if(!(error instanceof TelegramFailure&&error.missingMessage))throw error;
+        if(!allowCreate)return 'handled';
+      }
+    }
+    if(existing&&existing.messageId!==file?.messageId) {
       try {await telegram.call('editMessageText',{chat_id:owner,message_id:existing.messageId,text});return 'handled';}
       catch(error) {
         if(error instanceof TelegramFailure&&error.unchanged)return 'handled';

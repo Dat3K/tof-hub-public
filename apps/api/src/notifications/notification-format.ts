@@ -134,8 +134,6 @@ export function importFileNotificationText(event:NotificationEvent,sha256:string
     :state==='failed'?'Failed':state==='projecting'?'Data saved; ranking is updating':state==='processing'?'Processing':'Queued';
   const lines=[`${event.environment==='local'?'[LOCAL] ':''}${event.action==='build-import'?'Build file':'Players file'}${nickname?' · '+clean(nickname):''}`,
     ...(uid?['UID: '+uid]:[]),'Status: '+status];
-  const sequence=latest?.seq??event.seq;if(sequence)lines.push('Latest operation: #'+sequence);
-  if(jobs.length>1)lines.push('Operations for this file: '+[...jobs].reverse().map(job=>'#'+job.seq).join(', '));
   const labels={total:'Players',stored:'Saved',duplicates:'Already stored',rejected:'Rejected',inserted:'Added',unresolved:'Unresolved',gear:'Gear items',observed:'Observations'};
   if(counts)for(const [key,value] of Object.entries(counts))lines.push(`${labels[key as keyof typeof labels]}: ${value}`);
   if(latest?.startedAt)lines.push(`Queue wait: ${Math.max(0,(latest.startedAt.getTime()-latest.createdAt.getTime())/1000).toFixed(1)} s`);
@@ -143,9 +141,12 @@ export function importFileNotificationText(event:NotificationEvent,sha256:string
   if(latest?.totalUnits!=null&&state!=='complete')lines.push(`Saved progress: ${latest.completedUnits??0}/${latest.totalUnits}`);
   const relevant=!latest||latest.seq===event.seq;
   if(relevant&&event.code)lines.push('Reason: '+event.code);
-  if(relevant&&event.message)lines.push('Details: '+event.message);
+  if(relevant&&event.message)lines.push('Details: '+event.message.slice(0,400));
   const at=latest?.finishedAt??latest?.startedAt??latest?.createdAt;
   if(at)lines.push('Operation time: '+at.toISOString().replace('T',' ').replace(/\.\d{3}Z$/,' UTC'));
+  if(owner)lines.push('File integrity verified; game-data authenticity is not attested.');
   lines.push('File ID: '+sha256.slice(0,12)+'…'+sha256.slice(-8));
-  return sanitizeErrorMessage(lines.join('\n')).slice(0,3500);
+  // The same status can be the document caption, whose Telegram limit is 1024.
+  const text=sanitizeErrorMessage(lines.join('\n'));
+  return text.length<=1000?text:text.slice(0,999).replace(/[\uD800-\uDBFF]$/,'')+'…';
 }

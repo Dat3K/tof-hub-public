@@ -94,3 +94,19 @@ are not replaced. See [Operations](../operations.md).
 - Public JSON adaptation: `import/json-import.ts`.
 - Web polling/receipt handling: `apps/web/src/features/queue/client.ts`.
 - Standalone command-line client: `scripts/import-json.mjs` (`--job` resumes polling).
+
+## Import diagnostics and owner notifications
+
+Source admission failures distinguish `CAPTURE_CLIENT_UNRESOLVED` from
+`CAPTURE_POOL_MISMATCH` and include bounded environment, distribution and install
+status fields. Admission rules remain unchanged.
+
+Accepted encrypted documents show progress through edits to their Telegram
+caption. Status waits until the document has been delivered; internal operation
+numbers and history remain in storage. Repeated source admission refusals for
+the same requester, reason and UTC day update one diagnostic, even when a fresh
+encrypted envelope has a different hash. Notification preferences and existing
+missing-message handling still apply. Captions retain file integrity provenance
+and fit Telegram's caption limit.
+
+Coverage: `inspect-import.service.test.ts`, `notification-import-files.test.ts`.

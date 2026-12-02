@@ -27,13 +27,57 @@ describe('Encrypted import file delivery', () => {
     jobs=[{...first,id:'7e0baeb4-7bed-4a16-87a8-8cec8b43888c',seq:583,finishedAt:new Date('2026-11-28T19:11:00Z')},first];
     await files.notify({...event,seq:583,jobId:jobs[0]!.id},telegram,'123',true);
     await files.notify(event,telegram,'123',true);
-    expect(call.mock.calls.filter(([method])=>method==='sendMessage')).toHaveLength(1);
-    expect(call.mock.calls[0]![1].reply_parameters.message_id).toBe(1163);
-    expect(call.mock.calls.at(-1)![1].text).toContain('Latest operation: #583');
-    expect(call.mock.calls.at(-1)![1].text).toContain('#582, #583');
-    expect(call.mock.calls.at(-1)![1].text).not.toContain(sha256);
-    expect(call.mock.calls.at(-1)![1].text).not.toContain(id);
+    expect(call.mock.calls.every(([method])=>method==='editMessageCaption')).toBe(true);
+    expect(call.mock.calls[0]![1].message_id).toBe(1163);
+    const caption=call.mock.calls.at(-1)![1].caption;
+    expect(caption).toContain('Status: Completed');
+    expect(caption).toContain('File integrity verified');
+    expect(caption).not.toContain('operation: #');
+    expect(caption).not.toContain('#582');
+    expect(caption).not.toContain(sha256);
+    expect(caption).not.toContain(id);
+    expect(caption.length).toBeLessThanOrEqual(1024);
   });
+  it('updates one refusal diagnostic for fresh seals from the same requester, keeping other requesters separate',async()=>{
+    const messages=new Map<string,{id:string;messageId:number}>();
+    let sha256='a'.repeat(64),messageId=2000;
+    const prisma={queueJob:{findUnique:vi.fn(async()=>({requestHash:sha256})),findMany:vi.fn(async()=>[])},
+      notificationImportFile:{findFirst:vi.fn(async()=>null)},notificationMessage:{findUnique:vi.fn(async({where}:{where:{id:string}})=>messages.get(where.id)),
+        upsert:vi.fn(async({create}:{create:{id:string;messageId:number}})=>{messages.set(create.id,create);})}};
+    const call=vi.fn<(method:string,body:Record<string,unknown>)=>Promise<{message_id:number}>>(async()=>({message_id:messageId++}));
+    const files=new NotificationImportFiles(prisma as never);
+    const event={id:'event',jobId:'job',action:'players-import' as const,environment:'normal' as const,category:'errors' as const,
+      type:'error' as const,state:'failed' as const,code:'400',message:'Players capture cannot enter Ranking: the game client could not be verified.',
+      requester:'requester-a',at:'2026-12-02T10:00:00Z'};
+    await files.notify(event,{call} as unknown as TelegramClient,'123',true);
+    sha256='b'.repeat(64);
+    await files.notify({...event,id:'event-2',jobId:'job-2'}, {call} as unknown as TelegramClient,'123',true);
+    await files.notify({...event,requester:'requester-b'}, {call} as unknown as TelegramClient,'123',true);
+    expect(call.mock.calls.map(([method])=>method)).toEqual(['sendMessage','editMessageText','sendMessage']);
+    expect(messages.size).toBe(2);
+  });
+
+  it('defers status until the encrypted document arrives instead of creating a second message',async()=>{
+    const files=new NotificationImportFiles({queueJob:{findUnique:async()=>({archiveSha256:'a'.repeat(64)})},
+      notificationImportFile:{findFirst:async()=>({messageId:null,createdAt:new Date('2020-01-01')})},
+      notificationMessage:{findUnique:async()=>null}} as never);
+    const call=vi.fn();
+    expect(await files.notify({id:'event',jobId:'job',action:'players-import',environment:'normal',category:'queue',
+      type:'queue.finished',state:'complete',at:new Date().toISOString()}, {call} as unknown as TelegramClient,'123',true)).toBe('deferred');
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('does not recreate a deleted document notification when its category is disabled',async()=>{
+    const files=new NotificationImportFiles({queueJob:{findUnique:async()=>({archiveSha256:'a'.repeat(64)}),findMany:async()=>[]},
+      notificationImportFile:{findFirst:async()=>({messageId:12,createdAt:new Date(),ownerUid:null,ownerNickname:null})},
+      notificationMessage:{findUnique:async()=>({messageId:12})}} as never);
+    const call=vi.fn().mockRejectedValue(new TelegramFailure(400,0,false,true));
+    expect(await files.notify({id:'event',jobId:'job',action:'players-import',environment:'normal',category:'queue',
+      type:'queue.finished',state:'complete',at:new Date().toISOString()}, {call} as unknown as TelegramClient,'123',false)).toBe('handled');
+    expect(call).toHaveBeenCalledOnce();
+    expect(call.mock.calls[0]![0]).toBe('editMessageCaption');
+  });
+
   it('sends an actual multipart document and does not expose tokens in transport errors', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ ok: true, result: { message_id: 42 } })));
     const client = new TelegramClient('private-token', fetcher);
