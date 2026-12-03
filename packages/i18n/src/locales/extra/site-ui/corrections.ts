@@ -3,16 +3,22 @@ import type { Locale } from '../../../constants';
 /** Curated wording and explicit unchanged brand/technical labels for site-owned copy. */
 export const siteUiCorrections: Partial<Record<Locale, Readonly<Record<string, string>>>> = {
   "zh-Hans-SG": {
+    "Updated: Newest first": "更新：最新优先",
+    "Updated: Oldest first": "更新：最早优先",
     "New": "新增",
     "Added: New → Old": "添加：最新 → 最早",
     "Added: Old → New": "添加：最早 → 最新",
   },
   "zh-Hans": {
+    "Updated: Newest first": "更新：最新优先",
+    "Updated: Oldest first": "更新：最早优先",
     "New": "新增",
     "Added: New → Old": "添加：最新 → 最早",
     "Added: Old → New": "添加：最早 → 最新",
   },
   ru: {
+    "Updated: Newest first": "Обновление: сначала свежие",
+    "Updated: Oldest first": "Обновление: сначала старые",
     "New": "Новые",
     "Added: New → Old": "Добавление: Новые → Старые",
     "Added: Old → New": "Добавление: Старые → Новые",
@@ -21,6 +27,8 @@ export const siteUiCorrections: Partial<Record<Locale, Readonly<Record<string, s
     Titan: 'Титан',
   },
   de: {
+    "Updated: Newest first": "Aktualisiert: Neueste zuerst",
+    "Updated: Oldest first": "Aktualisiert: Älteste zuerst",
     "New": "Neu",
     "Added: New → Old": "Hinzugefügt: Neu → Alt",
     "Added: Old → New": "Hinzugefügt: Alt → Neu",
@@ -91,6 +99,8 @@ export const siteUiCorrections: Partial<Record<Locale, Readonly<Record<string, s
     Linear: 'Linear',
   },
   es: {
+    "Updated: Newest first": "Actualización: más recientes primero",
+    "Updated: Oldest first": "Actualización: más antiguas primero",
     "New": "Nuevos",
     "Added: New → Old": "Añadidos: Nuevos → Antiguos",
     "Added: Old → New": "Añadidos: Antiguos → Nuevos",
@@ -127,6 +137,8 @@ export const siteUiCorrections: Partial<Record<Locale, Readonly<Record<string, s
     'Community summaries will appear after players upload their wish histories.': 'Los resúmenes de la comunidad aparecerán cuando los jugadores suban sus historiales de deseos.',
   },
   fr: {
+    "Updated: Newest first": "Mise à jour : plus récentes d’abord",
+    "Updated: Oldest first": "Mise à jour : plus anciennes d’abord",
     "New": "Nouveaux",
     "Added: New → Old": "Ajout : Récent → Ancien",
     "Added: Old → New": "Ajout : Ancien → Récent",
@@ -179,6 +191,8 @@ export const siteUiCorrections: Partial<Record<Locale, Readonly<Record<string, s
     'Community summaries will appear after players upload their wish histories.': 'Les synthèses de la communauté apparaîtront lorsque les joueurs auront envoyé leur historique de tirages.',
   },
   id: {
+    "Updated: Newest first": "Pembaruan: terbaru dahulu",
+    "Updated: Oldest first": "Pembaruan: terlama dahulu",
     "New": "Baru",
     "Added: New → Old": "Ditambahkan: Baru → Lama",
     "Added: Old → New": "Ditambahkan: Lama → Baru",
@@ -230,6 +244,8 @@ export const siteUiCorrections: Partial<Record<Locale, Readonly<Record<string, s
     Linear: 'Linier',
   },
   ja: {
+    "Updated: Newest first": "更新日：新しい順",
+    "Updated: Oldest first": "更新日：古い順",
     "New": "新着",
     "Added: New → Old": "追加順：新しい → 古い",
     "Added: Old → New": "追加順：古い → 新しい",
@@ -250,6 +266,8 @@ export const siteUiCorrections: Partial<Record<Locale, Readonly<Record<string, s
     pp: 'pp',
   },
   ko: {
+    "Updated: Newest first": "업데이트: 최신순",
+    "Updated: Oldest first": "업데이트: 오래된 순",
     "New": "신규",
     "Added: New → Old": "추가 순서: 최신 → 오래된 순",
     "Added: Old → New": "추가 순서: 오래된 → 최신 순",
@@ -269,6 +287,8 @@ export const siteUiCorrections: Partial<Record<Locale, Readonly<Record<string, s
     pp: 'pp',
   },
   pt: {
+    "Updated: Newest first": "Atualização: mais recentes primeiro",
+    "Updated: Oldest first": "Atualização: mais antigas primeiro",
     "New": "Novos",
     "Added: New → Old": "Adicionados: Novos → Antigos",
     "Added: Old → New": "Adicionados: Antigos → Novos",
@@ -305,6 +325,8 @@ export const siteUiCorrections: Partial<Record<Locale, Readonly<Record<string, s
     Linear: 'Linear',
   },
   th: {
+    "Updated: Newest first": "อัปเดต: ใหม่สุดก่อน",
+    "Updated: Oldest first": "อัปเดต: เก่าสุดก่อน",
     "New": "ใหม่",
     "Added: New → Old": "เพิ่มล่าสุด → เก่าสุด",
     "Added: Old → New": "เพิ่มเก่าสุด → ล่าสุด",
@@ -329,6 +351,8 @@ export const siteUiCorrections: Partial<Record<Locale, Readonly<Record<string, s
     pp: 'pp',
   },
   'zh-CN': {
+    "Updated: Newest first": "更新：最新优先",
+    "Updated: Oldest first": "更新：最早优先",
     "New": "新增",
     "Added: New → Old": "添加：最新 → 最早",
     "Added: Old → New": "添加：最早 → 最新",

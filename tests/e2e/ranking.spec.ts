@@ -229,6 +229,28 @@ test.describe('Gear and player ranking',()=>{
     await page.keyboard.press('Enter');
     await expect(page.locator('.sim-sort-trigger')).toContainText('In selected region');
   });
+  test('update dates sort in both directions, stay last in the menu and survive reload',async({page})=>{
+    const entries=[{rank:2,score:80,maxScore:90,track:'Physical',buildId:null,updatedAt:'2026-10-08T00:00:00Z',gear:[],player:{nickname:'Older',uid:'1',region:'EU',serverId:null}},
+      {rank:10,score:70,maxScore:90,track:'Physical',buildId:null,updatedAt:'2026-12-02T00:00:00Z',gear:[],player:{nickname:'Newer',uid:'2',region:'EU',serverId:null}}];
+    await page.route('**/api/v1/ranking/players?**',route=>route.fulfill({json:{available:true,total:2,overall:2,
+      entries:new URL(route.request().url()).searchParams.get('sort')==='updated'?[...entries].reverse():entries}}));
+    await page.goto('/tools/ranking/?board=players&track=Physical');
+    await page.locator('.sim-sort-trigger').click();
+    await expect(page.getByRole('option').last()).toHaveText('Updated: Oldest first');
+    await page.getByRole('option',{name:'Updated: Newest first',exact:true}).click();
+    const first=page.getByRole('table',{name:'Players',exact:true}).getByRole('row').nth(1);
+    await expect(first.getByText('Newer',{exact:true})).toBeVisible();await expect(first.getByRole('cell').first()).toHaveText('10');
+    await page.reload();await expect(page.locator('.sim-sort-trigger')).toContainText('Updated: Newest first');
+    await page.setViewportSize({width:390,height:844});
+    await page.getByRole('button',{name:'Language selector: English',exact:true}).click();await page.locator('[data-datamine-language="ru"]').click();
+    await page.locator('.sim-sort-trigger').click();
+    await expect(page.getByRole('option').last()).toHaveText('Обновление: сначала старые');
+    await page.getByRole('option',{name:'Обновление: сначала старые',exact:true}).click();
+    await expect(page).toHaveURL(/sort=updated-asc/);
+    await expect(page.getByText('Older',{exact:true})).toBeVisible();
+    await page.reload();await expect(page.locator('.sim-sort-trigger')).toContainText('Обновление: сначала старые');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  });
   test('CS changes display order and keeps original GRV numbers',async({page})=>{
     const entry=(rank:number,nickname:string,cs:number)=>({rank,score:70,maxScore:80,track:'Physical',buildId:null,updatedAt:'2026-10-08T00:00:00Z',gear:[],
       player:{nickname,uid:nickname,region:'EU',serverId:null,combatScore:cs,maxCombatScore:null}});
@@ -351,6 +373,58 @@ test('gear stat headings centre over values, slash separates Titan maximum, and 
   await expect(inspected.getByText('/',{exact:true})).toHaveCount(0);
 });
 
+
+for(const locale of ['en','ru'] as const)test(`mobile player details keep compact equipment rows and visible elements (${locale})`,async({page})=>{
+  const catalog=JSON.parse(readFileSync('apps/web/public/game-data/build-page.json','utf8')) as BuildCatalog;
+  const gear=catalog.demoDraft.gear.map(item=>({id:item.id,slot:item.id,itemId:item.id,source:'self',stars:item.stars,enhancement:item.enhancement,
+    titan:item.titan,augmented:item.augmented,rareId:item.rareId,rareLevel:item.rareLevel,
+    stats:item.rows.map(row=>({type:row.type,value:row.value})),statsBeforeTitan:item.rows.map(row=>row.beforeTitan),augments:item.augments,lastSeenAt:'2026-12-03T10:00:00Z'}));
+  const entries=[{verified:true,rank:1,score:89.6,maxScore:100,track:'Frost-Volt',buildId:null,updatedAt:'2026-12-03T10:00:00Z',gear,
+    player:{nickname:'Long mobile player nickname',uid:'130056653',region:'EU',serverId:'13005',combatScore:123456,maxCombatScore:null}}];
+  await page.route('**/api/v1/**',route=>{
+    const path=new URL(route.request().url()).pathname;
+    return route.fulfill({json:path.endsWith('/gear/ranks')?{ranks:Object.fromEntries(gear.map((item,index)=>[item.id,index+161]))}
+      :path.endsWith('/players/rank')?{rank:1}:path.endsWith('/players')?{available:true,total:1,overall:1,entries}:{available:false}});
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/tools/ranking/?board=players&track=Frost-Volt');
+  await page.addStyleTag({content:'nextjs-portal {display:none !important}'});
+  if(locale==='ru'){
+    await page.getByRole('button',{name:'Language selector: English',exact:true}).click();await page.locator('[data-datamine-language="ru"]').click();
+  }
+  const own=page.getByRole('row').filter({has:page.getByText('Long mobile player nickname',{exact:true})});
+  const badge=own.locator('[class*="mobileTrack"] [role="img"]');
+  await expect(badge).toBeVisible();await badge.focus();await expect(page.getByRole('tooltip')).toContainText((await badge.getAttribute('aria-label'))!);
+  await page.keyboard.press('Escape');
+  await own.scrollIntoViewIfNeeded();await page.screenshot({path:`ignore/documentation-media/generated/ranking/mobile-player-${locale}.png`,animations:'disabled'});
+  await own.getByRole('button',{name:locale==='en'?'Show details':'Показать детали',exact:true}).focus();await page.keyboard.press('Enter');
+  // Player IDs are derived from the existing row identity; find its controlled panel.
+  const panel=page.locator('#'+await own.getByRole('button').getAttribute('aria-controls'));
+  const slots=panel.locator('[class*="slotCard"][tabindex="0"]');
+  await expect(slots).toHaveCount(12);await expect(slots.first()).toContainText('#161');
+  for(const width of [320,390,560]){
+    await page.setViewportSize({width,height:844});
+    const boxes=await slots.first().evaluate(node=>{
+      const icon=node.querySelector('img')!.getBoundingClientRect(),name=node.querySelector('b')!.getBoundingClientRect(),score=node.querySelector('[role="meter"]')!.parentElement!.getBoundingClientRect();
+      const card=node.getBoundingClientRect();return {height:card.height,iconCenter:icon.y+icon.height/2,nameCenter:name.y+name.height/2,scoreCenter:score.y+score.height/2,nameRight:name.right,scoreLeft:score.left,
+        visibleScore:score.right<=card.right,inside:node.scrollWidth<=node.clientWidth};
+    });
+    expect(boxes.height).toBeLessThanOrEqual(60);expect(Math.abs(boxes.iconCenter-boxes.scoreCenter)).toBeLessThan(3);
+    expect(boxes.nameRight).toBeLessThanOrEqual(boxes.scoreLeft);expect(boxes.visibleScore&&boxes.inside).toBe(true);
+    await expect(badge).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  await page.setViewportSize({width:390,height:844});await panel.scrollIntoViewIfNeeded();
+  await page.screenshot({path:`ignore/documentation-media/generated/ranking/mobile-slots-${locale}.png`,animations:'disabled'});
+  await slots.first().focus();await expect(page.getByRole('tooltip')).toContainText(locale==='en'?'Helmet':'Шлем');await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:locale==='en'?'Perfect player':'Идеальный игрок',exact:true}).click();
+  const perfect=page.getByRole('row').filter({has:page.getByText(locale==='en'?'Perfect player':'Идеальный игрок',{exact:true})});
+  await perfect.getByRole('button',{name:locale==='en'?'Show details':'Показать детали',exact:true}).click();
+  const ideal=page.locator('#player-top-ideal');await expect(ideal.locator('[class*="slotCard"][tabindex="0"]')).toHaveCount(12);
+  expect((await ideal.locator('[class*="slotCard"][tabindex="0"]').first().boundingBox())!.height).toBeLessThanOrEqual(60);
+  await ideal.scrollIntoViewIfNeeded();await page.screenshot({path:`ignore/documentation-media/generated/ranking/mobile-perfect-${locale}.png`,animations:'disabled'});
+  await page.setViewportSize({width:1440,height:1000});await expect(badge).toBeHidden();
+  await expect(own.locator('[class*="slotStrip"]')).toBeVisible();
+});
 
 test('perfect player toggle includes independent rank 0.5 ATK% reference in EN and RU',async({page})=>{
   await page.route('**/api/v1/ranking/**',route=>route.fulfill({json:{available:true,total:0,overall:0,databaseEmpty:true,entries:[]}}));

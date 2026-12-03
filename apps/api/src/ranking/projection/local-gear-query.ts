@@ -24,6 +24,7 @@ export async function localGearPage(client:Client,query:RankingQuery,track:strin
   const filtered=Prisma.sql`${base} ${query.verified?Prisma.sql`AND ${knownGearBaseSql}`:Prisma.empty} ${search}`;
   const ascending=query.sort==='grv-asc',direction=ascending?Prisma.sql`ASC`:Prisma.sql`DESC`;
   const order=Prisma.sql`${query.sort==='aug'||query.sort==='aug-asc'?Prisma.sql`g.augment_count ${query.sort==='aug'?Prisma.sql`DESC`:Prisma.sql`ASC`} NULLS LAST,`:Prisma.empty}
+    ${query.sort==='updated'||query.sort==='updated-asc'?Prisma.sql`g.last_seen_at ${query.sort==='updated-asc'?Prisma.sql`ASC`:Prisma.sql`DESC`},`:Prisma.empty}
     ${query.sort==='name-asc'||query.sort==='name-desc'?Prisma.sql`p.nickname ${query.sort==='name-asc'?Prisma.sql`ASC`:Prisma.sql`DESC`},`:Prisma.empty}
     s.score ${direction},s.max_score ${direction},s.gear_item_id ${ascending?Prisma.sql`DESC`:Prisma.sql`ASC`}`;
   const total=offset?Promise.resolve(undefined):count(client,filtered);

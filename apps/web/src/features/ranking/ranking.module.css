@@ -9,6 +9,8 @@
 .boardHead {display:flex;align-items:center;gap:0.625rem;padding:0.75rem 1rem;border-bottom:1px solid var(--ranking-line);border-radius:0.6875rem 0.6875rem 0 0;background:var(--tool-table-header)}
 .boardHead h2 {margin:0;font-size:0.9375rem;font-weight:700;color:#f8fafc;flex:1;min-width:0}
 .boardActions {display:inline-flex;align-items:center;gap:0.5rem;flex-shrink:0;min-width:0;max-width:100%}
+/* The extended menu can reach the footer on short boards; keep its options clickable above it. */
+.boardActions .orderSort {z-index:21}
 @media (max-width:760px) {.boardHead {flex-wrap:wrap}.boardHead h2 {flex-basis:calc(100% - 2rem)}.boardActions {flex:0 1 auto;max-width:100%}.maxGrv {flex:0 0 auto}}
 @media (max-width:1023px), (max-width:1366px) and (pointer:coarse) {.page {padding-right:1rem}}
 .maxGrv {margin-left:auto;font-size:0.75rem;color:var(--ranking-dim);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -59,6 +61,7 @@
 .rank[data-podium="3"] {color:#e0a77a}
 .item,.playerCell {display:flex;align-items:center;gap:0.625rem;min-width:0}
 .playerCell {flex-direction:column;align-items:stretch;gap:0.125rem}
+.mobileTrack {display:none}
 .playerCell > div {align-self:flex-start;max-width:100%;min-width:0}
 .item>span:not(.gearIconWrap) {display:grid;gap:0.125rem;min-width:0}
 .item b,.playerCell b {font-size:0.8125rem;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -168,6 +171,7 @@
 .potentialHead b {font-weight:700;letter-spacing:0;text-transform:none;font-size:0.6875rem;color:var(--ranking-gold);white-space:nowrap}
 .statTotals>span:first-child {margin-right:0.25rem;font-size:0.6875rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ranking-dim)}
 .slotCard {display:grid;grid-template-columns:2.375rem minmax(0,1fr) 9.375rem;align-items:center;gap:0.5rem;width:100%;min-width:0;padding:0.5rem;border:1px solid var(--tool-panel-border);border-radius:0.625rem;background:var(--tool-table-surface)}
+.slotCard:focus-visible {outline:0.125rem solid var(--tool-input-focus);outline-offset:0.125rem}
 .slotCard>span {display:grid;gap:0.125rem;min-width:0;overflow:hidden}
 .slotCard b {font-size:0.75rem;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .slotCard small {min-width:0;font-size:0.6875rem;color:var(--ranking-dim)}
@@ -185,6 +189,13 @@
   .hideNarrow {display:none}
   .row {grid-template-columns:2rem 3.5rem minmax(0,1fr) minmax(0,.9fr) var(--ranking-score-column) var(--ranking-action-column);gap:var(--ranking-row-gap);padding-inline:var(--ranking-row-padding)}
   .playerRow {grid-template-columns:2rem 3.5rem minmax(0,1fr) var(--ranking-score-column) var(--ranking-action-column)}
+  /* Keep the rating track beside the identity when the equipment strip is hidden. */
+  .playerCell {display:grid;grid-template-columns:1rem minmax(0,1fr);column-gap:0.25rem;align-items:center}
+  .playerCell>:not(.mobileTrack) {grid-column:2;min-width:0;max-width:100%}
+  .playerCell b {min-width:0;max-width:100%}
+  .mobileTrack {display:flex;grid-column:1;grid-row:1 / span 2;align-self:center}
+  .mobileTrack .trackBadge {margin:0}
+  .mobileTrack .trackBadge img {width:1rem;height:1rem}
   .stages {grid-template-columns:1fr}
   .stageCurrent {order:-1}
 }
@@ -290,6 +301,7 @@
 .baseSeal:focus-visible {outline:0.125rem solid #3b82f6;outline-offset:0.125rem;border-radius:0.1875rem}
 .trackBadge {display:inline-flex;align-items:center;margin-right:0.125rem}
 .trackBadge img {width:1.25rem;height:1.25rem}
+.trackBadge:focus-visible {outline:0.125rem solid var(--tool-input-focus);outline-offset:0.125rem;border-radius:0.1875rem}
 
 /* Expanded player row: hover preview of an item's stats (GearStatsTip). */
 .tipStats {display:grid;gap:0.25rem;min-width:13.75rem;margin:0.5rem 0 0;padding:0;list-style:none;font-size:0.75rem}
@@ -362,10 +374,14 @@
 .drawerCell>.compareBar {padding-right:2.75rem}
 
 @media (max-width:560px) {
-  .slotCard {grid-template-columns:2rem minmax(0,1fr);gap:0.5rem 0.75rem;padding:0.75rem}
-  .slotCard>.gearIconWrap {grid-column:1;grid-row:1 / span 2}
-  .slotCard>.gearIconWrap .gearIcon {width:2rem;height:2rem}
+  .slotGrid {grid-template-columns:minmax(0,1fr);gap:0.375rem}
+  .slotCard {grid-template-columns:2rem minmax(0,1fr) minmax(7rem,40%);gap:0.5rem;min-height:3.25rem;padding:0.5rem;border-radius:0.5rem}
+  .slotCard>.gearIcon,.slotCard>.gearIconWrap {grid-column:1;grid-row:1}
+  .slotCard>.gearIcon,.slotCard>.gearIconWrap .gearIcon {width:2rem;height:2rem}
   .slotCard>span {grid-column:2;grid-row:1}
-  .slotCard>.score {grid-column:2;grid-row:2;min-width:0}
+  .slotCard>.score {grid-column:3;grid-row:1;min-width:0;gap:0.25rem}
+  .slotCard>.score>b {gap:0.25rem;font-size:0.75rem;white-space:nowrap}
+  .slotCard>.score .scorePoints small {font-size:0.5rem}
+  .drawerHead>.potentialSlot {grid-column:1 / -1}
   .drawerHead>.statTotals>span:first-child {flex-basis:100%;margin-right:0}
 }

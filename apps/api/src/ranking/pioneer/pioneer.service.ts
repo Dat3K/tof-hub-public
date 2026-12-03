@@ -147,6 +147,7 @@ export class PioneerService {
     entries=entries.filter(entry=>(!query.slot||entry.gear.slot===query.slot)&&(!query.q||`${entry.player.nickname} ${entry.gear.slot}`.toLowerCase().includes(query.q.toLowerCase())||query.slots?.includes(entry.gear.slot))&&!query.verified);
     if(query.sort==='grv-asc')entries.reverse();
     if(query.sort==='aug'||query.sort==='aug-asc')entries.sort((a,b)=>a.gear.augmentCount===null?b.gear.augmentCount===null?0:1:b.gear.augmentCount===null?-1:(a.gear.augmentCount-b.gear.augmentCount)*(query.sort==='aug'? -1:1)||a.rank-b.rank);
+    if(query.sort==='updated'||query.sort==='updated-asc')entries.sort((a,b)=>(Date.parse(a.gear.lastSeenAt)-Date.parse(b.gear.lastSeenAt))*(query.sort==='updated-asc'?1:-1)||a.rank-b.rank);
     return {available:true,entries:entries.slice(query.offset??0,(query.offset??0)+query.limit),total:entries.length,overall,databaseEmpty:pieces.length===0};
   }
   private async synthetic(buildForTrack:BuildForTrack,kind:'pioneer'|'global'|'regional',query:RankingQuery,catalog:ScoringCatalog,region?:string):Promise<PlayerTopEntry> {

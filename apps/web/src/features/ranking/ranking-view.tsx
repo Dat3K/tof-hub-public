@@ -45,7 +45,7 @@ import type {BuildCapture} from '@tof-hub/contracts';
 
 export interface RankingQueryState {board:RankingBoard;role:RankingRole;track:string;slot:string|null;region:string|null;
   dataset?:'pioneer';
-  verified?:boolean;places?:'region'|'global';sort?:'grv'|'grv-asc'|'cs'|'cs-asc'|'aug'|'aug-asc'|'name-asc'|'name-desc'}
+  verified?:boolean;places?:'region'|'global';sort?:'grv'|'grv-asc'|'cs'|'cs-asc'|'aug'|'aug-asc'|'name-asc'|'name-desc'|'updated'|'updated-asc'}
 /** The board's role (DPS / healer / tank) for every score below the controls. */
 const RoleContext=createContext<RankingRole>('dps');
 /** Resistance icons on a tank board (null otherwise). */
@@ -192,7 +192,8 @@ function TitanMark({label,icon}:{label:string;icon?:string}) {
 /** Every row shows its rating element, with the element name in the tooltip. */
 function TrackBadge({track,locale}:{track:ElementTrack;locale:BuildLocale}) {
   const generic=useContext(GenericElementContext);
-  return <Hint title={generic?(localeText(locale)('Any element', 'Любая стихия')):trackLabel(track,locale)}><span className={styles.trackBadge}><TrackIcon track={track}/></span></Hint>;
+  const label=generic?localeText(locale)('Any element', 'Любая стихия'):trackLabel(track,locale);
+  return <Hint title={label}><span className={styles.trackBadge} role="img" aria-label={label} tabIndex={0}><TrackIcon track={track}/></span></Hint>;
 }
 
 /** GRV points first, then the share of the ceiling, over the grade-coloured meter. */
@@ -636,7 +637,7 @@ const PlayerRow=memo(function PlayerRow({entry,track,showTrack,genericIdeal,cata
     <div className={`${styles.row} ${styles.playerRow}`} role="row" data-me={!!ownUid&&entry.player.uid===ownUid&&!entry.ideal||undefined} tabIndex={ownUid&&entry.player.uid===ownUid?-1:undefined} data-expanded={expanded||undefined} data-ideal={entry.ideal||undefined} data-compare-reference={gain?.reference||undefined}>
       <span role="cell" className={styles.rank} data-podium={!entry.ideal&&entry.rank<=3?entry.rank:undefined}>{entry.rank}</span>
       <RegionCell player={entry.player}/>
-      <span role="cell" className={styles.playerCell}>{entry.synthetic?<><Nickname nickname={entry.player.nickname} copy={copy}/><small>{localeText(locale)('Synthetic build', 'Синтетический комплект')}</small></>:entry.ideal?<><b>{entry.reference==='resistance-only'?copy.resistancePlayer:entry.reference==='attack-percent'?copy.attackPlayer:copy.idealPlayer}</b><small>{entry.reference==='resistance-only'?copy.resistanceReference:entry.reference==='attack-percent'?copy.attackReference:copy.reference}</small></>:<><Nickname nickname={entry.player.nickname} uid={entry.player.uid} copy={copy}/><PlayerCs entry={entry} locale={locale} copy={copy}/></>}</span>
+      <span role="cell" className={styles.playerCell}><span className={styles.mobileTrack}><TrackBadge track={rowTrack} locale={locale}/></span>{entry.synthetic?<><Nickname nickname={entry.player.nickname} copy={copy}/><small>{localeText(locale)('Synthetic build', 'Синтетический комплект')}</small></>:entry.ideal?<><b>{entry.reference==='resistance-only'?copy.resistancePlayer:entry.reference==='attack-percent'?copy.attackPlayer:copy.idealPlayer}</b><small>{entry.reference==='resistance-only'?copy.resistanceReference:entry.reference==='attack-percent'?copy.attackReference:copy.reference}</small></>:<><Nickname nickname={entry.player.nickname} uid={entry.player.uid} copy={copy}/><PlayerCs entry={entry} locale={locale} copy={copy}/></>}</span>
       <span role="cell" className={`${styles.slotStrip} ${styles.hideNarrow}`}>{/* Every piece from the player's own .tofbuild (known base): the same seal as a gear row (2026-10-08). */}
         {!entry.ideal&&isVerifiedPlayer(entry)&&<span className={styles.sealSlot}><BaseSeal title={copy.knownBaseBuildTitle} label={copy.knownBaseBuild}/></span>}{showTrack&&<TrackBadge track={rowTrack} locale={locale}/>}{slots.map(slot=><BuildTooltip key={slot.gear.id} portal className={buildStyles.itemTooltip} content={<GearStatsTip gear={slot.gear} verified={!entry.ideal&&entry.gear.some(item=>item.slot===slot.gear.id&&isVerifiedGear(item))} track={rowTrack} catalog={catalog} locale={locale} score={{points:slot.score.value,percent:slot.percent}} ratedTypes={slot.score.entries.map(item=>item.type)}/>}>
         <span className={`${styles.slotChip} ${buildStyles.rollValueTheme}`} tabIndex={0} data-grade={rollValueQuality(slot.percent,100).grade}><GearIcon gear={slot.gear} catalog={catalog}/></span></BuildTooltip>)}</span>
@@ -1095,7 +1096,7 @@ export function RankingView({catalog,initial,initialSearch='',initialCompare}:{c
       <div className={styles.boardHead}>{!allTracks&&<TrackIcon track={track}/>}<h2>{query.dataset==='pioneer'?`${localeText(locale)('Pioneer')} · `:''}{allTracks?(query.board==='players'?(query.dataset==='pioneer'?copy.allServersElements:copy.allPlayersElements):copy.allElements):trackLabel(track,locale)}{query.board==='gear'&&query.slot?` · ${catalog.gear.find(item=>item.id===query.slot)?.name[locale]??''}`:''}</h2>
         {databaseEmpty&&!loading&&!query.dataset&&<Button size="sm" variant="ghost" aria-pressed={example} onClick={()=>{collapseAll();setExample(value=>!value);}}>{example?copy.hideExample:copy.showExample}</Button>}
         {(!query.dataset||query.board==='gear')&&<div className={styles.boardActions}>
-          <CatalogSort presentation="inline" label={copy.t('Order','Порядок')} ariaLabel={copy.displayOrder}
+          <CatalogSort className={styles.orderSort} presentation="inline" label={copy.t('Order','Порядок')} ariaLabel={copy.displayOrder}
             value={`${(query.board==='gear'&&query.sort?.startsWith('cs'))||(query.board==='players'&&query.sort?.startsWith('aug'))?'grv':query.sort??'grv'}:${query.region?query.places??'region':'region'}`}
             onChange={value=>{const [sort,places]=value.split(':');update({sort:sort as RankingQueryState['sort'],...(query.region?{places:places as RankingQueryState['places']}:{})});}}
             options={[
@@ -1105,6 +1106,8 @@ export function RankingView({catalog,initial,initialSearch='',initialCompare}:{c
               ...(query.board==='gear'?[{value:'aug',label:copy.t('Augmentations: High → Low','Аугментации: по убыванию')},{value:'aug-asc',label:copy.t('Augmentations: Low → High','Аугментации: по возрастанию')}]:[]),
               {value:'name-asc',label:copy.t('Nickname: A → Z','Ник: А → Я')},
               {value:'name-desc',label:copy.t('Nickname: Z → A','Ник: Я → А')},
+              {value:'updated',label:copy.t('Updated: Newest first','Обновление: сначала свежие')},
+              {value:'updated-asc',label:copy.t('Updated: Oldest first','Обновление: сначала старые')},
             ].flatMap((option,index)=>(query.region?['region','global']:['region']).map((places,placeIndex)=>({value:`${option.value}:${places}`,label:option.label+(query.region?` · ${places==='global'?copy.globalPlaces:copy.regionalPlaces}`:''),dividerBefore:index>0&&placeIndex===0&&['cs','aug','name-asc'].includes(option.value)})))}/>
 
         </div>}

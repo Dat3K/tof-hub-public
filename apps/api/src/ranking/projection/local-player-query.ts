@@ -3,6 +3,10 @@ import {playerSearchSql} from '../../players/player-search';
 import type {RankingQuery} from '../ranking.service';
 
 type Client=Pick<Prisma.TransactionClient,'$queryRaw'|'player'>;
+/** Match PlayerTopEntry.updatedAt: the newest observation among the scored pieces, with the legacy equipped fallback. */
+export const playerObservationDateSql=Prisma.sql`coalesce((SELECT max(observed.last_seen_at) FROM gear_items observed
+  WHERE observed.player_id=s.player_id::text AND
+    (CASE WHEN cardinality(s.gear_ids)>0 THEN observed.id=ANY(s.gear_ids::text[]) ELSE observed.equipped END)),s.updated_at)`;
 const codeId=(kind:'track'|'region',code:string)=>Prisma.sql`(SELECT id FROM ranking_read.codes WHERE kind=${kind} AND code=${code})`;
 const visiblePlayers=Prisma.sql`FROM ranking_read.native_player_scores s JOIN players p ON p.id=s.player_id::text`;
 const baseWhere=(track:string,region?:string)=>Prisma.sql`s.track=${codeId('track',track)} AND NOT p.hidden AND cardinality(s.gear_ids)>0
@@ -20,6 +24,7 @@ export async function localPlayerPage(client:Client,query:RankingQuery,track:str
     ${query.q?Prisma.sql`AND (${playerSearchSql(query.q)})`:Prisma.empty}`;
   const direction=ascending?Prisma.sql`ASC`:Prisma.sql`DESC`;
   const order=Prisma.sql`${query.sort==='cs'||query.sort==='cs-asc'?Prisma.sql`coalesce(p.max_combat_score,p.combat_score) ${query.sort==='cs-asc'?Prisma.sql`ASC`:Prisma.sql`DESC`} NULLS LAST,`:Prisma.empty}
+    ${query.sort==='updated'||query.sort==='updated-asc'?Prisma.sql`${playerObservationDateSql} ${query.sort==='updated-asc'?Prisma.sql`ASC`:Prisma.sql`DESC`} NULLS LAST,`:Prisma.empty}
     ${query.sort==='name-asc'||query.sort==='name-desc'?Prisma.sql`p.nickname ${query.sort==='name-asc'?Prisma.sql`ASC`:Prisma.sql`DESC`},`:Prisma.empty}
     s.score ${direction},s.max_score ${direction},s.player_id ${ascending?Prisma.sql`DESC`:Prisma.sql`ASC`}`;
   const [scores,total,overall]=await Promise.all([

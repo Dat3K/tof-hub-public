@@ -28,7 +28,7 @@ export function registerRankingAnalyticsSlots(values:readonly string[]) {ranking
 let artCategories=new Set<string>();
 export function registerArtAnalyticsCategories(values:readonly string[]) {artCategories=new Set(values);}
 const fields:Record<string,RegExp>={board:/^(players|gear)$/,role:/^(dps|healer|tank)$/,track:/^(all|(?:Frost|Volt|Flame|Physical|Altered)(?:-(?:Frost|Volt|Flame|Physical|Altered))?)$/,
-  region:/^(all|AP|NA|EU|SA|SEA|KR|TW|PS)$/,sort:/^(grv|grv-asc|cs|cs-asc|aug|aug-asc|name-asc|name-desc)$/,dataset:/^(live|pioneer)$/,source:/^(primary|secondary)$/,status:/^(success|error|abort)$/};
+  region:/^(all|AP|NA|EU|SA|SEA|KR|TW|PS)$/,sort:/^(grv|grv-asc|cs|cs-asc|aug|aug-asc|name-asc|name-desc|updated|updated-asc)$/,dataset:/^(live|pioneer)$/,source:/^(primary|secondary)$/,status:/^(success|error|abort)$/};
 /** Drop every unrecognized property rather than trusting callers to redact identifiers. */
 export function analyticsEvent(name:unknown,data:unknown) {
   if(typeof name!=='string'||! /^(?:ranking_(?:mode_change|track_change|region_change|slot_change|filter_change|sort_change|page_change|search|query|query_result|details_open)|tool_(?:interaction|query|query_result)|media_fallback)$/.test(name))return null;

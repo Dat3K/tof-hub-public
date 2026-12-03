@@ -64,12 +64,16 @@ describe.skipIf(!url)('local ranking publication on disposable PostgreSQL',()=>{
     // Native gear reads preserve the existing filters, display order, original
     // GRV places and page counts while hydrating only the selected equipment.
     for(const raw of [{track:'all'},{track:'all',verified:'1'},{track:'all',sort:'grv-asc'},
-      {track:'all',sort:'aug'},{track:'all',sort:'name-desc'},{track:'all',q:'Projection fixture'},
+      {track:'all',sort:'aug'},{track:'all',sort:'name-desc'},{track:'all',sort:'updated'},{track:'all',sort:'updated-asc'},{track:'all',q:'Projection fixture'},
       {track:'all',q:'No matching fixture',slots:'helmet'},{track:'all',offset:'1',limit:'2'}]) {
       const query=parseRankingQuery(raw);
       expect(await local.gear(query)).toEqual(await legacy.gear(query));
     }
     const rankQuery=parseRankingQuery({track:'all'});
+    for(const sort of ['updated','updated-asc']) {
+      const query=parseRankingQuery({track:'all',sort});
+      expect(await local.players(query)).toEqual(await legacy.players(query));
+    }
     const pieceIds=(await local.gear(rankQuery)).entries.map(entry=>entry.gear.id);
     expect(await local.gearRanks(rankQuery,pieceIds)).toEqual(await legacy.gearRanks(rankQuery,pieceIds));
     expect(await local.gearRanks(rankQuery,['a'.repeat(36)])).toEqual(await legacy.gearRanks(rankQuery,['a'.repeat(36)]));

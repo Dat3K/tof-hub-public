@@ -23,6 +23,17 @@ pair, filter by region and slot, and search by nickname or UID. The all-elements
 board shows each item or player on its best track. Supported tracks follow the
 catalog and role rules.
 
+The last two Order options sort by update date, newest first or oldest first.
+They use the observation date of the gear behind the selected score, rather
+than the date a score was recalculated. Sorting happens before pagination and
+preserves each entry's GRV place; both directions survive a page reload.
+
+On phones, expanded player equipment keeps the icon, slot name, rank or stars,
+GRV, percentage and progress meter in one compact row. Original and perfect
+sets use the same layout. The player's element badge remains beside the
+nickname when the desktop equipment strip is hidden, with an accessible name
+and a keyboard-focus tooltip.
+
 `Me` finds the imported browser owner under the active filters and shows their
 original place. Repeated off/on toggles reuse the result; changing filters,
 refreshing board data or importing another owner clears it. See the

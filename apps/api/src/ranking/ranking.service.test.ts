@@ -107,7 +107,28 @@ describe('ranking query',()=>{
   it('validates visual filters independently of the ranking track',()=>{
     expect(parseRankingQuery({track:'Physical',region:'EU',verified:'1',places:'global',sort:'cs'})).toMatchObject({verified:true,places:'global',sort:'cs'});
     for(const key of ['verified','places','sort'])expect(()=>parseRankingQuery({track:'all',[key]:'invalid'})).toThrow();
-    for(const sort of ['grv-asc','cs-asc','aug','aug-asc','name-asc','name-desc'])expect(parseRankingQuery({track:'all',sort})).toMatchObject({sort});
+    for(const sort of ['grv-asc','cs-asc','aug','aug-asc','name-asc','name-desc','updated','updated-asc'])expect(parseRankingQuery({track:'all',sort})).toMatchObject({sort});
+  });
+  it.each(['updated','updated-asc'])('sorts players by observed gear dates before paging, retaining GRV ranks: %s',async sort=>{
+    const at=new Date('2026-10-08'),observed=new Date('2026-12-02');
+    const makeRow=(id:string)=>({playerId:id,track:'Physical',score:50,maxScore:90,gearIds:['piece'],buildId:null,updatedAt:at,
+      player:{nickname:id,uid:id,region:'EU',serverId:null,combatScore:null,maxCombatScore:null,gear:[{id:'piece',lastSeenAt:observed,stats:[],augments:[]}]}});
+    const findMany=vi.fn().mockResolvedValue([makeRow('second'),makeRow('first')]);
+    const queryRaw=vi.fn().mockResolvedValueOnce([{id:'first'},{id:'second'}]).mockResolvedValueOnce([{id:'first',rank:8n},{id:'second',rank:3n}]);
+    const result=await new RankingService({$queryRaw:queryRaw,playerScore:{findMany}} as never).players(parseRankingQuery({track:'Physical',sort,offset:'100',limit:'20'}));
+    expect(result.entries.map(row=>[row.player.uid,row.rank,row.updatedAt])).toEqual([['first',8,observed.toISOString()],['second',3,observed.toISOString()]]);
+    const sql=queryRaw.mock.calls[0][0];expect(sql.sql).toContain('max(observed.last_seen_at)');expect(sql.sql).toContain('observed.id=ANY(s.gear_ids::text[])');
+    expect(sql.sql).toContain(`${sort==='updated-asc'?'ASC':'DESC'} NULLS LAST,s.score DESC`);expect(sql.values.slice(-2)).toEqual([20,100]);
+    expect(findMany.mock.calls[0][0]).not.toHaveProperty('skip');
+  });
+  it.each(['updated','updated-asc'])('sorts gear by its last observation before paging: %s',async sort=>{
+    const at=new Date('2026-12-02');
+    const gear={id:'piece',lastSeenAt:at,stats:[],augments:[],player:{nickname:'Owner',uid:'1',region:'EU',serverId:null}};
+    const findMany=vi.fn().mockResolvedValue([{gearItemId:'piece',track:'Physical',score:80,maxScore:90,gear}]);
+    const result=await new RankingService({$queryRaw:vi.fn().mockResolvedValue([{id:'piece',rank:7n}]),gearScore:{findMany}} as never)
+      .gear(parseRankingQuery({track:'Physical',sort,offset:'100',limit:'20'}));
+    expect(findMany.mock.calls[0][0]).toMatchObject({skip:100,take:20,orderBy:[{gear:{lastSeenAt:sort==='updated-asc'?'asc':'desc'}},{score:'desc'},{maxScore:'desc'},{gearItemId:'asc'}]});
+    expect(result.entries[0].rank).toBe(7);expect(result.entries[0].gear.lastSeenAt).toBe(at.toISOString());
   });
   it('sorts nicknames before pagination and keeps the original GRV place',async()=>{
     const row={playerId:'later',track:'Physical',sourceTrack:null,score:50,maxScore:90,gearIds:['piece'],buildId:null,updatedAt:new Date('2026-10-08'),

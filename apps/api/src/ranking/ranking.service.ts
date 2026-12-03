@@ -10,7 +10,7 @@ import {PioneerService} from './pioneer/pioneer.service';
 import {gearTopView as gearView} from './gear-view';
 import {LocalRankingReadService} from './projection/local-ranking-read.service';
 import {knownGearBaseSql,localGearAbove,localGearPage,localGearRanks} from './projection/local-gear-query';
-import {localPlayerAbove,localPlayerPage,localPlayerRanks} from './projection/local-player-query';
+import {localPlayerAbove,localPlayerPage,localPlayerRanks,playerObservationDateSql} from './projection/local-player-query';
 import {COMPUTE_PROTOCOL,computeVersionKey,snapshotAtLeast,type ComputeVersion,type ComputeResponse} from './compute/compute-contract';
 import {ServiceUnavailableException} from '@nestjs/common';
 import {RankingGatewayService} from './compute/ranking-gateway.service';
@@ -42,7 +42,7 @@ const SEARCH_MAX=40;
 
 export interface RankingQuery {track:string;role:RankingRole;slot?:string;region?:string;limit:number;q?:string;
   dataset?:'pioneer';
-  verified?:boolean;places?:'region'|'global';sort?:'grv'|'grv-asc'|'cs'|'cs-asc'|'aug'|'aug-asc'|'name-asc'|'name-desc';
+  verified?:boolean;places?:'region'|'global';sort?:'grv'|'grv-asc'|'cs'|'cs-asc'|'aug'|'aug-asc'|'name-asc'|'name-desc'|'updated'|'updated-asc';
   /** Rows skipped (the page keeps loading while it is scrolled: 0, 100, 200 …). */
   offset?:number;
   /** Gear board: slots whose localized item name matched the search on the page. */
@@ -94,7 +94,7 @@ export function parseRankingQuery(raw:Record<string,unknown>):RankingQuery {
   const verified=text(raw.verified),places=text(raw.places),sort=text(raw.sort);
   if(verified&&!['0','1'].includes(verified))throw new BadRequestException('Invalid verified filter');
   if(places&&!['region','global'].includes(places))throw new BadRequestException('Invalid places');
-  if(sort&&!['grv','grv-asc','cs','cs-asc','aug','aug-asc','name-asc','name-desc'].includes(sort))throw new BadRequestException('Invalid sort');
+  if(sort&&!['grv','grv-asc','cs','cs-asc','aug','aug-asc','name-asc','name-desc','updated','updated-asc'].includes(sort))throw new BadRequestException('Invalid sort');
   return {track,role:role as RankingRole,slot,region,limit,...(dataset?{dataset:'pioneer' as const}:{}),...(offset?{offset}:{}),...(q?{q}:{}),...(slots?.length?{slots}:{}),
     ...(verified==='1'?{verified:true}:{}),...(places?{places:places as 'region'|'global'}:{}),...(sort?{sort:sort as RankingQuery['sort']}:{})};
 }
@@ -285,7 +285,7 @@ export class RankingService {
     const search=query.q?{OR:[{gear:{player:playerSearch(query.q)}},...(query.slots?[{slot:{in:query.slots}}]:[])]}:{};
     const count=offset?Promise.resolve(undefined):prisma.gearScore.count({where:{...base,...search,...verified}});
     const sameCount=query.track==='all'&&!query.slot&&!query.region&&!query.q&&!query.verified;
-    const [rows,total,overall]=await Promise.all([prisma.gearScore.findMany({where:{...base,...search,...verified},orderBy:[...(query.sort==='aug'||query.sort==='aug-asc'?[{gear:{augmentCount:{sort:query.sort==='aug'?'desc' as const:'asc' as const,nulls:'last' as const}}}]:[]),...(query.sort==='name-asc'||query.sort==='name-desc'?[{gear:{player:{nickname:query.sort==='name-asc'?'asc' as const:'desc' as const}}}]:[]),{score:query.sort==='grv-asc'?'asc':'desc'},{maxScore:query.sort==='grv-asc'?'asc':'desc'},{gearItemId:query.sort==='grv-asc'?'desc':'asc'}],skip:offset,take:query.limit,
+    const [rows,total,overall]=await Promise.all([prisma.gearScore.findMany({where:{...base,...search,...verified},orderBy:[...(query.sort==='updated'||query.sort==='updated-asc'?[{gear:{lastSeenAt:query.sort==='updated-asc'?'asc' as const:'desc' as const}}]:[]),...(query.sort==='aug'||query.sort==='aug-asc'?[{gear:{augmentCount:{sort:query.sort==='aug'?'desc' as const:'asc' as const,nulls:'last' as const}}}]:[]),...(query.sort==='name-asc'||query.sort==='name-desc'?[{gear:{player:{nickname:query.sort==='name-asc'?'asc' as const:'desc' as const}}}]:[]),{score:query.sort==='grv-asc'?'asc':'desc'},{maxScore:query.sort==='grv-asc'?'asc':'desc'},{gearItemId:query.sort==='grv-asc'?'desc':'asc'}],skip:offset,take:query.limit,
       include:{gear:{include:{player:true}}}}),count,
       offset?Promise.resolve(undefined):sameCount?count:prisma.gearScore.count({where:{...trackFilter('all',query.role),gear:{player:{hidden:false}}}})]);
     return {rows,total,overall};
@@ -361,20 +361,20 @@ export class RankingService {
     const base={...trackFilter(query.track,query.role),...(query.region?{region:query.region}:{}),player:{hidden:false},gearIds:{isEmpty:false}};
     const verified=query.verified?{playerId:{in:await this.verifiedIds('players',query)}}:{};
     const where:Prisma.PlayerScoreWhereInput={...base,...verified,...(query.q?{player:{hidden:false,...playerSearch(query.q)}}:{})};
-    // CS changes only display order. The rank below always counts the original GRV board, without verified/search.
-    const csIds=(query.sort==='cs'||query.sort==='cs-asc')?await prisma.$queryRaw<{id:string}[]>(Prisma.sql`SELECT s.player_id AS id
+    // CS and observation dates change only display order. The rank below always counts the original GRV board, without verified/search.
+    const orderedIds=(query.sort==='cs'||query.sort==='cs-asc'||query.sort==='updated'||query.sort==='updated-asc')?await prisma.$queryRaw<{id:string}[]>(Prisma.sql`SELECT s.player_id AS id
       FROM player_scores s JOIN players p ON p.id=s.player_id WHERE s.track=${base.track} AND NOT p.hidden
       AND cardinality(s.gear_ids)>0 ${query.region?Prisma.sql`AND s.region=${query.region}`:Prisma.empty}
       ${query.verified?Prisma.sql`AND s.player_id IN (${Prisma.join(verified.playerId?.in.length?verified.playerId.in:[''])})`:Prisma.empty}
       ${query.q?Prisma.sql`AND s.player_id IN (${Prisma.join((await prisma.player.findMany({where:playerSearch(query.q),select:{id:true}})).map(row=>row.id).concat(''))})`:Prisma.empty}
-      ORDER BY coalesce(p.max_combat_score,p.combat_score) ${query.sort==='cs-asc'?Prisma.sql`ASC`:Prisma.sql`DESC`} NULLS LAST,s.score DESC,s.max_score DESC,s.player_id ASC
+      ORDER BY ${query.sort==='updated'||query.sort==='updated-asc'?playerObservationDateSql:Prisma.sql`coalesce(p.max_combat_score,p.combat_score)`} ${query.sort==='cs-asc'||query.sort==='updated-asc'?Prisma.sql`ASC`:Prisma.sql`DESC`} NULLS LAST,s.score DESC,s.max_score DESC,s.player_id ASC
       LIMIT ${query.limit} OFFSET ${offset}`):null;
-    const [rows,total,overall]=await Promise.all([prisma.playerScore.findMany({where:csIds?{...where,playerId:{in:csIds.map(row=>row.id)}}:where,
-      ...(csIds?{}:{skip:offset,take:query.limit}),
+    const [rows,total,overall]=await Promise.all([prisma.playerScore.findMany({where:orderedIds?{...where,playerId:{in:orderedIds.map(row=>row.id)}}:where,
+      ...(orderedIds?{}:{skip:offset,take:query.limit}),
       orderBy:[...(query.sort==='name-asc'||query.sort==='name-desc'?[{player:{nickname:query.sort==='name-asc'?'asc' as const:'desc' as const}}]:[]),{score:query.sort==='grv-asc'?'asc':'desc'},{maxScore:query.sort==='grv-asc'?'asc':'desc'},{playerId:query.sort==='grv-asc'?'desc':'asc'}],include:{player:{include:{gear:true}}}}),
       offset?Promise.resolve(undefined):prisma.playerScore.count({where}),
       offset?Promise.resolve(undefined):prisma.player.count({where:{hidden:false,gear:{some:{}}}})]);
-    if(csIds){const order=new Map(csIds.map((row,index)=>[row.id,index]));rows.sort((a,b)=>order.get(a.playerId)!-order.get(b.playerId)!);}
+    if(orderedIds){const order=new Map(orderedIds.map((row,index)=>[row.id,index]));rows.sort((a,b)=>order.get(a.playerId)!-order.get(b.playerId)!);}
     return {rows,total,overall};
   }
 
