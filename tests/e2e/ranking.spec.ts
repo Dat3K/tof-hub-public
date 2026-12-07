@@ -230,6 +230,12 @@ test.describe('Gear and player ranking',()=>{
     await expect(page.locator('.sim-sort-trigger')).toContainText('In selected region');
   });
   test('update dates sort in both directions, stay last in the menu and survive reload',async({page})=>{
+    const expectEqualGroupSpacing=async()=>{
+      const gaps=await page.getByRole('option').evaluateAll(options=>[2,4,6].map(index=>
+        options[index]!.getBoundingClientRect().top-options[index-1]!.getBoundingClientRect().bottom));
+      expect(gaps[0]).toBeGreaterThan(3);
+      for(const gap of gaps)expect(gap).toBeCloseTo(gaps[0]!,2);
+    };
     const entries=[{rank:2,score:80,maxScore:90,track:'Physical',buildId:null,updatedAt:'2026-10-08T00:00:00Z',gear:[],player:{nickname:'Older',uid:'1',region:'EU',serverId:null}},
       {rank:10,score:70,maxScore:90,track:'Physical',buildId:null,updatedAt:'2026-12-02T00:00:00Z',gear:[],player:{nickname:'Newer',uid:'2',region:'EU',serverId:null}}];
     await page.route('**/api/v1/ranking/players?**',route=>route.fulfill({json:{available:true,total:2,overall:2,
@@ -237,6 +243,7 @@ test.describe('Gear and player ranking',()=>{
     await page.goto('/tools/ranking/?board=players&track=Physical');
     await page.locator('.sim-sort-trigger').click();
     await expect(page.getByRole('option').last()).toHaveText('Updated: Oldest first');
+    await expectEqualGroupSpacing();
     await page.getByRole('option',{name:'Updated: Newest first',exact:true}).click();
     const first=page.getByRole('table',{name:'Players',exact:true}).getByRole('row').nth(1);
     await expect(first.getByText('Newer',{exact:true})).toBeVisible();await expect(first.getByRole('cell').first()).toHaveText('10');
@@ -245,6 +252,7 @@ test.describe('Gear and player ranking',()=>{
     await page.getByRole('button',{name:'Language selector: English',exact:true}).click();await page.locator('[data-datamine-language="ru"]').click();
     await page.locator('.sim-sort-trigger').click();
     await expect(page.getByRole('option').last()).toHaveText('Обновление: сначала старые');
+    await expectEqualGroupSpacing();
     await page.getByRole('option',{name:'Обновление: сначала старые',exact:true}).click();
     await expect(page).toHaveURL(/sort=updated-asc/);
     await expect(page.getByText('Older',{exact:true})).toBeVisible();

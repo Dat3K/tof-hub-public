@@ -1108,7 +1108,7 @@ export function RankingView({catalog,initial,initialSearch='',initialCompare}:{c
               {value:'name-desc',label:copy.t('Nickname: Z → A','Ник: Я → А')},
               {value:'updated',label:copy.t('Updated: Newest first','Обновление: сначала свежие')},
               {value:'updated-asc',label:copy.t('Updated: Oldest first','Обновление: сначала старые')},
-            ].flatMap((option,index)=>(query.region?['region','global']:['region']).map((places,placeIndex)=>({value:`${option.value}:${places}`,label:option.label+(query.region?` · ${places==='global'?copy.globalPlaces:copy.regionalPlaces}`:''),dividerBefore:index>0&&placeIndex===0&&['cs','aug','name-asc'].includes(option.value)})))}/>
+            ].flatMap((option,index)=>(query.region?['region','global']:['region']).map((places,placeIndex)=>({value:`${option.value}:${places}`,label:option.label+(query.region?` · ${places==='global'?copy.globalPlaces:copy.regionalPlaces}`:''),dividerBefore:index>0&&placeIndex===0&&['cs','aug','name-asc','updated'].includes(option.value)})))}/>
 
         </div>}
         <MaxGrv track={allTracks?null:track} slot={query.board==='gear'?query.slot:null} build={query.board==='players'} catalog={catalog} locale={locale} copy={copy} onHelp={()=>setRailDialog('formulas')}/>
