@@ -2,6 +2,13 @@ import type { RaidRankingDataset } from '@tof-hub/game-domain';
 
 type Seasons = RaidRankingDataset['seasons'];
 
+/** Source timestamps share an ISO calendar format; unknown dates stay last in either order. */
+export function compareRaidDates(a: string | null, b: string | null, newestFirst = false): number {
+  if (!a) return b ? 1 : 0;
+  if (!b) return -1;
+  return newestFirst ? b.localeCompare(a) : a.localeCompare(b);
+}
+
 export function latestRaidSeason(seasons: Seasons) {
   return [...seasons].sort((a, b) => a.label.localeCompare(b.label, undefined, {numeric: true})).at(-1);
 }

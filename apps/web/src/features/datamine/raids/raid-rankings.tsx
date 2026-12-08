@@ -11,7 +11,7 @@ import { useEncounterSelection } from '../components/encounter-ui';
 import { HandbookTable, useHandbookText } from '../handbook/sections/handbook-ui';
 import type { HandbookTeamRaidData } from '../contracts/handbook';
 import { withoutRaidDifficulty } from './raid-title';
-import { latestRaidSeason, normalizeRaidSelection } from './raid-selection';
+import { compareRaidDates, latestRaidSeason, normalizeRaidSelection } from './raid-selection';
 import {backToRaidRanking, openRaidPlayer, useRaidRankingReturn} from './raid-ranking-navigation';
 import {raidPlayerKey as playerKey} from './raid-player-identity';
 import {RaidPlayerShowcase, raidRoleLabels} from './raid-player-showcase';
@@ -197,7 +197,7 @@ export function RaidRankingPanel({data, error, raidId, initial = {}}: {data: Rai
       return projectRaidRanking(board, preferences.value.unique, query, matching).map(entry => ({board, entry}));
     });
     const rank = (entry: RaidRankingEntry) => overall ? globalPlaces.get(entry.id) ?? entry.rank : entry.rank;
-    return projected.sort((a, b) => (sort === 'time-desc' ? compareRaidDurations(b.entry.duration, a.entry.duration) : compareRaidDurations(a.entry.duration, b.entry.duration)) || rank(a.entry) - rank(b.entry) || a.board.id.localeCompare(b.board.id));
+    return projected.sort((a, b) => (sort === 'date' || sort === 'date-asc' ? compareRaidDates(a.entry.recordedAt, b.entry.recordedAt, sort === 'date') : sort === 'time-desc' ? compareRaidDurations(b.entry.duration, a.entry.duration) : compareRaidDurations(a.entry.duration, b.entry.duration)) || rank(a.entry) - rank(b.entry) || a.board.id.localeCompare(b.board.id));
   }, [boards, query, uidMatches, currentNames.names, preferences.value.unique, sort, overall, globalPlaces]);
   const resetKey = useMemo(() => ({orderedEntries, layout: preferences.value.layout}), [orderedEntries, preferences.value.layout]);
   const {visibleItems: visibleEntries, hasMore, loadMore, sentinelRef} = useBatchedList(orderedEntries, {batchSize: 25, resetKey, rootMargin: '250px 0px'});
@@ -239,13 +239,16 @@ export function RaidRankingPanel({data, error, raidId, initial = {}}: {data: Rai
           title={currentNames.loading ? t('Loading current nicknames…', 'Загрузка актуальных никнеймов…') : !currentNames.available ? t('Some current nicknames are unavailable', 'Часть актуальных никнеймов недоступна') : undefined}
           icon={currentNames.loading ? <Spinner size="sm" aria-label={t('Loading current nicknames…', 'Загрузка актуальных никнеймов…')}/> : <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M13 6A5 5 0 103 12M13 2v4H9"/></svg>}>{t('Current nicknames', 'Актуальные никнеймы')}</FilterChip>
       </div>
-      <CatalogSort label={t('Order', 'Порядок')} value={`${sort === 'time-desc' ? sort : 'time'}:${overall ? 'global' : 'region'}`}
+      <CatalogSort label={t('Order', 'Порядок')} value={`${['time-desc', 'date', 'date-asc'].includes(sort) ? sort : 'time'}:${overall ? 'global' : 'region'}`}
         onChange={value => {const [order, scope] = value.split(':'); setSort(order!); setPlaces(scope!);}}
         options={[
           {value: 'time', label: t('Time: Low → High', 'Время: меньше → больше')},
           {value: 'time-desc', label: t('Time: High → Low', 'Время: больше → меньше')},
+          {value: 'date', label: t('Log date: Newest first', 'Дата результата: сначала свежие')},
+          {value: 'date-asc', label: t('Log date: Oldest first', 'Дата результата: сначала старые')},
         ].flatMap(option => (region === 'all' ? ['global'] : ['region', 'global']).map(scope => ({
           value: `${option.value}:${scope}`, label: option.label + (region === 'all' ? '' : ` · ${scope === 'global' ? t('Overall places', 'Общие места') : t('Regional places', 'Места в регионе')}`),
+          dividerBefore: option.value === 'date' && scope === (region === 'all' ? 'global' : 'region'),
         })))}/>
       </CatalogControls.Bottom>
     </CatalogControls>

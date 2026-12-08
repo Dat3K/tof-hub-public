@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeRaidSelection, selectedRaidSeason } from '../../apps/web/src/features/datamine/raids/raid-selection';
+import { compareRaidDates, normalizeRaidSelection, selectedRaidSeason } from '../../apps/web/src/features/datamine/raids/raid-selection';
+
+it('orders recorded dates in both directions with unknown dates last', () => {
+  const dates = [null, '2026-11-15T23:50:02.323', '2026-10-24T01:22:00', '2026-11-15T23:50:02.324'];
+  expect([...dates].sort((a, b) => compareRaidDates(a, b))).toEqual([dates[2], dates[1], dates[3], null]);
+  expect([...dates].sort((a, b) => compareRaidDates(a, b, true))).toEqual([dates[3], dates[1], dates[2], null]);
+});
 import type { RaidRankingDataset } from '@tof-hub/game-domain';
 
 const seasons = [
