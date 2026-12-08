@@ -5,7 +5,7 @@ import {canonicalPlayerUid} from './wish/servers';
 const MAX_PLAYERS=5000;
 export const PlayerImportOwnerSchema=z.object({uid:z.string().regex(/^\d{6,24}$/),role_id:z.string().regex(/^\d{1,24}$/),name:z.string().max(64).nullable(),
     level:z.number().nullable(),cs:z.number().nullable(),max_cs:z.number().nullable(),guild:z.string().max(64).nullable(),title:z.string().max(64).nullable(),
-    captured_at:z.string().datetime({offset:true}),gear:BuildCaptureSchema.shape.gear}).passthrough()
+    captured_at:z.string().datetime({offset:true}),gear:BuildCaptureSchema.shape.gear,account:BuildCaptureSchema.shape.account}).passthrough()
   .transform(row=>{row.uid=canonicalPlayerUid(row.uid,{roleId:row.role_id});return row;});
 
 export const PlayerImportEntrySchema=z.object({uid:z.string().max(32).nullable(),role_id:z.string().max(32).nullable(),name:z.string().max(64).nullable(),

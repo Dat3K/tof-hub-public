@@ -297,6 +297,10 @@ export class InspectImportService implements OnModuleInit {
         if(entry.owner&&owner) {
           const {snapshot}=snapshotFromInspect({version:1,observer:bundle.observer,player:{...owner,properties:{},last_seen_at:owner.captured_at,profile_captured_at:owner.captured_at}},catalog!);
           const mapped=captureGearSnapshot(owner.gear,catalog!);snapshot.source='self';snapshot.gear=mapped.gear;
+          if(owner.account){
+            snapshot.player.account=owner.account;
+            if(typeof owner.account.totalRecharge==='number')snapshot.player.totalRecharge=owner.account.totalRecharge;
+          }
           if(mapped.unresolved.length)this.logger.warn(`owner: unresolved ${mapped.unresolved.slice(0,5).join(', ')}`);
           const fileSha256=createHash('sha256').update(JSON.stringify({observer:bundle.observer,owner})).digest('hex');
           const jobUnit=execution?.unit(`profile:${index}`,fileSha256,true);

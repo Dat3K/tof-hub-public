@@ -4,7 +4,7 @@ import {PLAYER_DIRECTORY_ACCOUNT_STAT_KEYS,type PlayerDirectoryEntry,type Player
 import {PRISMA} from '../database/database.module';
 import {playerSearchSql} from './player-search';
 import {LocalRankingReadService} from '../ranking/projection/local-ranking-read.service';
-import {KOREAN_TOP_UP_USD_RATE} from '@tof-hub/game-domain';
+import {KOREAN_TOP_UP_USD_RATE,TAIWAN_TOP_UP_USD_RATE} from '@tof-hub/game-domain';
 
 /** Explicitly public counters are projected as decimal strings. Missing/invalid values are never treated as zero. */
 function counter(key:'buyGemCount'|'totalRecharge'|'totalRechargeValue'):Prisma.Sql {
@@ -14,7 +14,7 @@ function counter(key:'buyGemCount'|'totalRecharge'|'totalRechargeValue'):Prisma.
 const packs=counter('buyGemCount');
 const recharge=Prisma.sql`COALESCE(p.total_recharge::numeric,${counter('totalRecharge')})`;
 const rechargeValue=counter('totalRechargeValue');
-const topUpUsd=Prisma.sql`CASE WHEN p.region='KR' THEN ${rechargeValue}/100/${KOREAN_TOP_UP_USD_RATE.wonPerUsd} ELSE ${rechargeValue}/100 END`;
+const topUpUsd=Prisma.sql`CASE WHEN p.region='KR' THEN ${rechargeValue}/100/${KOREAN_TOP_UP_USD_RATE.wonPerUsd} WHEN p.region='TW' THEN ${rechargeValue}/100/${TAIWAN_TOP_UP_USD_RATE.twdPerUsd} ELSE ${rechargeValue}/100 END`;
 const accountCounter=(key:typeof PLAYER_DIRECTORY_ACCOUNT_STAT_KEYS[number])=>Prisma.sql`CASE
   WHEN (p.account_stats->>${key}) ~ '^[0-9]{1,20}$' THEN (p.account_stats->>${key})::numeric ELSE NULL END`;
 /** Text ids order as numbers when they are digits (UID, role id), so 9… never sorts after 10…. */

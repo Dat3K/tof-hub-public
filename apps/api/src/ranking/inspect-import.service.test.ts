@@ -190,11 +190,11 @@ describe('inspect environment gate',()=>{
     const writes:unknown[]=[];
     const service=new InspectImportService({store:async(snapshot:unknown)=>{writes.push(snapshot);return {duplicate:false};}} as never);
     const owner={uid:'130214471',role_id:'55924769165687',name:' blank ',level:100,cs:123,max_cs:456,guild:null,title:null,
-      captured_at:'2026-10-10T12:00:00Z',gear:fixture.gear};
+      captured_at:'2026-10-10T12:00:00Z',gear:fixture.gear,account:{totalRecharge:85047296,totalRechargeValue:103300,buyGemCount:0,totalLoginDays:167}};
     const bundle={version:1,export_metadata:{exporter_name:'tof-live-capture',exporter_version:'2.0.0',scan:scanFixture('live')},
       observer:{uid:owner.uid,role_id:owner.role_id,server_id:'13021'},players:[],owner};
     await expect(service.import(seal(bundle))).resolves.toMatchObject({files:1,stored:1,rejected:0});
-    expect(writes[0]).toMatchObject({source:'self',player:{uid:owner.uid,nickname:' blank ',maxCombatScore:456}});
+    expect(writes[0]).toMatchObject({source:'self',player:{uid:owner.uid,nickname:' blank ',maxCombatScore:456,totalRecharge:85047296,account:owner.account}});
     expect(writes[0]).not.toHaveProperty('build');
     const player={...owner,properties:{},last_seen_at:owner.captured_at,profile_captured_at:null};
     await expect(service.import(seal({...bundle,players:[player,{...player,uid:'130214472'}]}))).resolves.toMatchObject({files:1,stored:1});

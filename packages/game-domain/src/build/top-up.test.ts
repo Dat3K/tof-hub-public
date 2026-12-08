@@ -1,5 +1,8 @@
 import {describe,expect,it} from 'vitest';
 import {topUpAmount} from './top-up';
+it('applies the configured Taiwan display convention without modifying raw counters',()=>{
+  expect(topUpAmount('103300','TW')).toMatchObject({currency:'TWD',amount:1033,usd:32.28125,approximate:true});
+});
 
 describe('regional Top-up amounts',()=>{
   it('reads the confirmed Korean counter as hundredths of won',()=>{

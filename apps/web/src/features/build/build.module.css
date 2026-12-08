@@ -2265,6 +2265,7 @@
 .detailRow[data-gear-contribution="progression"] {padding-bottom:calc(8 * var(--ui-unit));border-bottom:1px solid var(--color-border,rgba(237,242,248,.14))}
 .accountCounters {display:grid;gap:calc(6 * var(--ui-unit));min-width:calc(210 * var(--ui-unit))}
 .accountCounterRow>strong {font-size:calc(12 * var(--ui-unit));letter-spacing:normal;text-transform:none}
+.accountCounterRow>span {min-width:0;max-width:100%;white-space:pre-line;overflow-wrap:anywhere;text-align:right}
 .accountCounterRow[data-separated] {border-top:1px solid var(--color-border,rgba(237,242,248,.14));padding-top:calc(8 * var(--ui-unit));margin-top:calc(2 * var(--ui-unit))}
 
 .iconPickInline {display:inline-block}

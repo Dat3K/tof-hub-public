@@ -11,5 +11,5 @@ export function formatTopUp(value:number|string,locale:Locale,options:{region?:s
   if(!total)return '—';
   const amount=(value:number)=>formatNumber(value,locale,{minimumFractionDigits:2,maximumFractionDigits:2});
   const usd=`${total.approximate?'≈ ':''}${amount(total.usd)} USD`;
-  return total.currency==='KRW'&&!options.usdOnly?`${amount(total.amount)} KRW (${usd})`:usd;
+  return total.currency!=='USD'&&!options.usdOnly?`${amount(total.amount)} ${total.currency}\n(${usd})`:usd;
 }

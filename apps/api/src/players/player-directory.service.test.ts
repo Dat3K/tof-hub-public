@@ -31,8 +31,9 @@ describe('player directory',()=>{
   });
   it('sorts Top-up in the same USD units across Korea and Global',()=>{
     const sql=playerDirectoryPageSql(PlayerDirectoryQuerySchema.parse({sort:'recharge-value'}),Prisma.sql`p.hidden=false`);
-    expect(sql.sql).toMatch(/ORDER BY CASE WHEN p\.region='KR' THEN .*\/100\/\? ELSE .*\/100 END DESC NULLS LAST/s);
+    expect(sql.sql).toMatch(/ORDER BY CASE WHEN p\.region='KR' THEN .*\/100\/\? WHEN p\.region='TW' THEN .*\/100\/\? ELSE .*\/100 END DESC NULLS LAST/s);
     expect(sql.values).toContain(1339.25);
+    expect(sql.values).toContain(32);
   });
   it('orders every directory column on the server, numeric ids as numbers',()=>{
     for(const sort of PLAYER_DIRECTORY_SORTS)
