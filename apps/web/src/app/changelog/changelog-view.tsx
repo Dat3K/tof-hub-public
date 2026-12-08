@@ -38,23 +38,23 @@ const TAG_LABEL_KEYS: Record<ChangelogChange["tag"], "tagUi" | "tagFeature" | "t
   FIX: "tagFix",
 };
 
+const SECTION_FILTERS = [
+  {label: 'Live Capture', sections: ['Live Capture']},
+  {label: 'Tools', sections: ['Tools', 'Ranking', 'Titan Calculator']},
+  {label: 'Info', sections: ['Info']},
+  {label: 'Datamine', sections: ['Datamine', 'Bestiary & FCE', 'FCE', 'Bygone', 'Items', 'Multype', 'OOW', 'Raids', 'Sequential', 'Data pipeline']},
+  {label: 'Hub & Site', sections: ['Hub & Site', 'Site']},
+];
+
 export function ChangelogView() {
   const { locale: lang } = useI18n();
   const t = UI_COPY[lang];
   const [selectedSection, setSelectedSection] = useState<string>("all");
 
-  const allSections = useMemo(() => {
-    const set = new Set<string>();
-    CHANGELOG_DATA.forEach((rel) => {
-      rel.changes.forEach((ch) => set.add(ch.section));
-    });
-    return Array.from(set).sort();
-  }, []);
-
   const filteredReleases = useMemo(() => {
     if (selectedSection === "all") return CHANGELOG_DATA;
     return CHANGELOG_DATA.map((rel) => {
-      const matchingChanges = rel.changes.filter((ch) => ch.section === selectedSection);
+      const matchingChanges = rel.changes.filter((ch) => SECTION_FILTERS.find(filter => filter.label === selectedSection)?.sections.includes(ch.section));
       if (matchingChanges.length === 0) return null;
       return { ...rel, changes: matchingChanges };
     }).filter(Boolean) as typeof CHANGELOG_DATA;
@@ -66,8 +66,7 @@ export function ChangelogView() {
         <div className="editorial-section__head">
           <h1 id="changelog-releases" className={styles.title}>{t.releasesTitle}</h1>
         </div>
-        {/* Section Filter Pills */}
-        <div className="editorial-filters" role="group" aria-label={t.filtersAria}>
+        <div className={`editorial-filters ${styles.filters}`} role="group" aria-label={t.filtersAria}>
           <button
             type="button"
             onClick={() => setSelectedSection("all")}
@@ -76,7 +75,7 @@ export function ChangelogView() {
           >
             {t.filterAll}
           </button>
-          {allSections.map((sec) => (
+          {SECTION_FILTERS.map(({label: sec}) => (
             <button
               key={sec}
               type="button"
@@ -106,14 +105,12 @@ export function ChangelogView() {
                   <p className={styles.summary}>{localizedUi(release.summary, lang) || release.summary.en}</p>
                   <ul className={styles.changes}>
                     {release.changes.map((item, idx) => (
-                      <li key={idx} data-changelog-section={item.section} className="editorial-change">
+                      <li key={idx} data-changelog-section={item.section} className={styles.change}>
                         <div className={styles.changeMeta}>
-                          <span className={styles.tag} data-tag={item.tag}>
-                            {t[TAG_LABEL_KEYS[item.tag]]}
-                          </span>
                           {item.href
                             ? <Link href={item.href} className={styles.section}>{translateUiText(item.section, lang)}</Link>
                             : <span className={styles.section}>{translateUiText(item.section, lang)}</span>}
+                          <span className={styles.tag}>{t[TAG_LABEL_KEYS[item.tag]]}</span>
                         </div>
                         <p className={styles.changeText}>{localizedUi(item.text, lang) || item.text.en}</p>
                       </li>
