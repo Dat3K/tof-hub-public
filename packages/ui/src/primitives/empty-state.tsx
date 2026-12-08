@@ -34,10 +34,10 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
     >
       <div className="mb-4">{icon || defaultIcon}</div>
       {title && (
-        <h3 className="text-lg font-semibold text-[#f3f4f6] mb-1.5">{title}</h3>
+        <h3 className="text-lg font-semibold text-[#f3f4f6] mb-1.5 text-balance">{title}</h3>
       )}
       {description && (
-        <p className="text-sm text-[#9ca3af] max-w-sm mb-6 leading-relaxed">
+        <p className="text-sm text-[#9ca3af] max-w-sm mb-6 leading-relaxed text-balance">
           {description}
         </p>
       )}
