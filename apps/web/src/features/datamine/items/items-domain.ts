@@ -43,6 +43,9 @@ export function resolveMediaUrl(url: string): string {
   return gameAsset(str);
 }
 
+/** Client texture the item-slot widget overlays on fragments. */
+export const FRAGMENT_BADGE_ICON = gameAsset('Hotta/Content/Resources/UI/bag/FragmentImage');
+
 /**
  * Returns color accent based on item rarity.
  */
@@ -101,6 +104,7 @@ export function normalizeItemRows(payload: Record<string, any>): ItemRow[] {
         description_ru: descRu,
         rarity,
         searchText: searchStrings.join('\n').toLocaleLowerCase(),
+        ...(item?.shard ? {shard: true} : {}),
         ...(item?.trade ? {trade: item.trade} : {}),
       };
     })

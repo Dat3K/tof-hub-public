@@ -36,7 +36,7 @@ consumed.
 | `Hotta/Content/Resources/CoreBlueprints/DataTable/TradeLineItemStaticDataTable.json` | `TradeBasePrice.Amount` and `CurrencyType`, `PutAwardRange`, `SysTradePriceRatio`, `TradePriceMinDif`, `TradeQuality`, `Typeindex`, `bCanList`, `bCanSysAutoSell`, `bForceBind` and `SubTypeIndex` |
 | `Hotta/Content/Resources/CoreBlueprints/DataAsset/DA_TradeLine.json` | `TradeLineMenuListArray` links sections to types and localization keys. `TradePreviewTimeMinutes`, `TradePutAwayTimeMinutes`, `TradeOpenHour_Region` and `TradeCloseHour_Region` describe availability. |
 | `Hotta/Content/Resources/CoreBlueprints/DataTable/TradeShopLevelDataTable.json` | `TradeCapacity` by level. `PutawayPriceRatio` is recorded as evidence with unsettled semantics. |
-| `Hotta/Content/Resources/CoreBlueprints/DataTable/Item/ItemConfigs.json` | `ItemName.TableId` and `ItemName.Key` resolve names. `ItemIcon`, `ItemQuality`, `ArtPackID` and `ItemType` describe the item and fragment badge. |
+| `Hotta/Content/Resources/CoreBlueprints/DataTable/Item/ItemConfigs.json` | `ItemName.TableId` and `ItemName.Key` resolve names. `ItemIcon`, `ItemQuality`, `ArtPackID` and `ItemType` describe the item; the item catalog publishes `shard` from `ItemType`. |
 | `Hotta/Content/Resources/CoreBlueprints/{DataTable/cooking/CookingFoodDataTable,DataTable_MMO/cooking/CookingFoodDataTable_MMO}.json` | `ItemIcon` on cooking dishes absent from the item config. |
 | `Hotta/Content/Resources/CoreBlueprints/DataTable/ArtPackDataTable.json` | `Icons[1]` and `Icons[2]` supply fallback hair art. |
 | `Hotta/Content/Localization/Game/en/Game.json` | Section and type labels use `DA_TradeLine.TextContent.Key`. Item labels use the config key and can fall back to `ST_Item`. |
@@ -58,11 +58,15 @@ The currency bindings use `Hotta/Content/Resources/Icon/huobi/tradediamond.png`
 and `Hotta/Content/Resources/Icon/huobi/jinbi.png` for Universal Crystals and Gold.
 The media pass publishes their WebP projections.
 
-The fragment badge uses `ItemType` such as `ITEM_TYPE_FIGHTPET_FRAGMENT` on
-`fragment_FightPet_13` and `ITEM_TYPE_ARTIFACT_FRAGMENT` on
-`fragment_artifact_ssr_001`. Where the item type is absent, the processor
-uses the documented `frag_` or `mmo_frag_` ID pattern and keeps a parent
-link only when the exact parent is present.
+The item catalog marks a shard from `ItemConfigs.ItemType` such as
+`ITEM_TYPE_FIGHTPET_FRAGMENT` on `fragment_FightPet_13` and
+`ITEM_TYPE_ARTIFACT_FRAGMENT` on `fragment_artifact_ssr_001`; Datamine → Items
+overlays the client's `FragmentImage` texture on those icons. The station
+publisher classifies its own rows from the same `ItemType`, and the catalog
+copies that flag onto station-only rows the item sources do not list. A Trade
+Station row keeps a `shardOfId` parent link only when the exact parent is also
+sold. Where the item type is absent, that parent link falls back to the
+documented `frag_` or `mmo_frag_` ID pattern.
 
 ## Prices and rules
 

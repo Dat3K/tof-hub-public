@@ -36,6 +36,7 @@ export interface ItemRow {
   description_ru: string;
   rarity: Rarity;
   searchText: string;
+  shard?: boolean;
   trade?: ItemTradeData;
 }
 
@@ -71,6 +72,7 @@ export interface ItemsExportPayload {
     icon?: string;
     description_en?: string;
     description_ru?: string;
+    shard?: true;
     trade?: ItemTradeData;
   }>;
 }

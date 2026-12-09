@@ -110,9 +110,9 @@ export interface TradeStationRow {
   percentRungs?: number[];
   /** The date the curated band that set this row was observed; the rules' `observedAt` is the fallback. */
   observedAt?: string;
-  /** A row whose id starts with the client's `frag_` or `mmo_frag_` prefix. */
+  /** The client types the entry as a fragment; the item catalog carries this flag for station-only rows. */
   shard: boolean;
-  /** Related row identified by stripping the shard prefix, when that id exists in the table. */
+  /** Related item identified by stripping the shard prefix, when the station also sells it. */
   shardOfId: string | null;
 }
 

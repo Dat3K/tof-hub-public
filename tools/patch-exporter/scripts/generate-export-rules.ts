@@ -87,6 +87,14 @@ export function declaredTablePaths(scriptsDir: string): string[] {
 }
 
 /**
+ * Textures the website references outside generated data, so a trace-only run keeps them.
+ * The item-slot fragment badge is drawn by the Items UI, not by a dataset.
+ */
+export const DECLARED_TEXTURE_PATHS: readonly string[] = [
+  'Hotta/Content/Resources/UI/bag/FragmentImage.png',
+];
+
+/**
  * Raw texture paths (`Hotta/...png`, `Engine/Content/...png`) of every image URL in the generated
  * datasets under `<public>/game-data`. Media URLs drop `Content/` for engine textures.
  */
@@ -147,6 +155,7 @@ function main(): void {
   const declared = declaredTablePaths(path.resolve(__dirname, '../../../scripts'));
   required.push(...declared);
   console.log(`Table paths named in pipeline code kept: ${declared.length}`);
+  required.push(...DECLARED_TEXTURE_PATHS);
   const rulesFile = path.resolve(__dirname, '../config/export-rules.json');
   const config = JSON.parse(fs.readFileSync(rulesFile, 'utf8'));
 

@@ -8,12 +8,12 @@ import { readTradeStationDataset } from './trade-station';
 type CatalogItem = Record<string, unknown> & {id?: string; trade?: ItemTradeData};
 
 export function mergeTradeStationItems(items: Record<string, CatalogItem>, dataset: TradeStationDataset | null) {
-  const trades = new Map<string, {item: Pick<TradeStationRow, 'name' | 'icon' | 'quality'>; trade: ItemTradeData}>();
+  const trades = new Map<string, {item: Pick<TradeStationRow, 'name' | 'icon' | 'quality' | 'shard'>; trade: ItemTradeData}>();
   if (dataset) {
     for (const {id, name, icon, quality, observedAt, ...row} of dataset.rows) {
       const bandObservedAt = observedAt ?? (row.bandSource === 'server' ? dataset.rules?.observedAt : undefined);
       trades.set(id, {
-        item: {name, icon, quality},
+        item: {name, icon, quality, shard: row.shard},
         trade: {...row, currency: dataset.currency,
           ...(bandObservedAt ? {observedAt: bandObservedAt} : {}),
         },
@@ -35,7 +35,8 @@ export function mergeTradeStationItems(items: Record<string, CatalogItem>, datas
   }
   for (const [id, {item, trade}] of trades) {
     if (ids.has(id)) continue;
-    result[String(nextNumber++)] = {id, ...item, name: item.name ?? id, trade};
+    const {shard, ...identity} = item;
+    result[String(nextNumber++)] = {id, ...identity, ...(shard ? {shard: true} : {}), name: item.name ?? id, trade};
   }
   return result;
 }
@@ -139,7 +140,8 @@ export function normalizeItemsDataset(legacySourceDir: string): DatasetNormaliza
       const descRu = String(item.description_ru || item.description_en || item.description || '');
 
       const trade = item.trade ? {trade: item.trade} : {};
-      coreItems[key] = { id, original, quality, icon, rename, ...trade };
+      const shard = item.shard === true ? {shard: true} : {};
+      coreItems[key] = { id, original, quality, icon, rename, ...shard, ...trade };
       overlayEn[key] = { name: nameEn, description_en: descEn };
       overlayRu[key] = { name: nameRu, description_ru: descRu };
       matEn[key] = {
@@ -151,6 +153,7 @@ export function normalizeItemsDataset(legacySourceDir: string): DatasetNormaliza
         icon,
         description_en: descEn,
         description_ru: descRu,
+        ...shard,
         ...trade,
       };
       matRu[key] = {
@@ -162,6 +165,7 @@ export function normalizeItemsDataset(legacySourceDir: string): DatasetNormaliza
         icon,
         description_en: descEn,
         description_ru: descRu,
+        ...shard,
         ...trade,
       };
     }

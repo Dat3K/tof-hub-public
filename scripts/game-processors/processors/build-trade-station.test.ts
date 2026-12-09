@@ -306,6 +306,7 @@ test('the item config classifies shards independently of the item ID prefix', ()
   assert.equal(pet.shard, true);
   assert.equal(pet.shardOfId, null);
   assert.equal(buildRow('frag_container', LISTING_ROW, resolve('frag_container')).shard, false);
+  assert.equal(buildRow('frag_container', LISTING_ROW, resolve('frag_container')).shardOfId, null);
 });
 
 test('a catalog row without an icon defers to the client name and the fallback icon', () => {

@@ -29,6 +29,7 @@ import {
   resolveMediaUrl,
   getRarityBorderColor,
   getItemsTradeCategories,
+  FRAGMENT_BADGE_ICON,
 } from './items-domain';
 import { exportItemsJson } from './items-export';
 import styles from './items.module.css';
@@ -93,7 +94,9 @@ function ItemIconFrame({iconUrl, name, borderColor, shardLabel, viewImage, onOpe
 }) {
   const [failed, setFailed] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
-  const badge = shardLabel ? <span className={styles.shardBadge} title={shardLabel} /> : null;
+  const badge = shardLabel
+    ? <img className={styles.shardBadge} src={FRAGMENT_BADGE_ICON} alt="" title={shardLabel} draggable={false} />
+    : null;
 
   if (!iconUrl || failed) return <div className={styles.iconFrame} style={{borderColor}}>{badge}</div>;
 
@@ -565,7 +568,7 @@ export function ItemsView({ initialData, tradeRules, initialLocale, initialMode,
                   const desc = isRu ? row.description_ru || row.description_en : row.description_en;
                   const iconUrl = resolveMediaUrl(row.icon);
                   const borderColor = getRarityBorderColor(row.rarity);
-                  const shardLabel = row.trade?.shard ? copy.shard : '';
+                  const shardLabel = row.shard ? copy.shard : '';
 
                   return (
                     <tr
