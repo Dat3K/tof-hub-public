@@ -97,5 +97,5 @@ export function mmoCaptureFromResult(result:BuildImportResult,catalog:MmoBuildCa
   const imported=mmoDraftFromCapture(result.data,catalog);
   // The signed capture goes along: a public save (mmo/profiles.ts) stores only this unedited capture.
   if(result.source.signature)imported.draft.source={capture:result.data,digest:result.source.digest,signature:result.source.signature};
-  return {...imported,serverRefusal:result.serverRefusal??null,outdatedExporter:result.outdatedExporter??null,devClient};
+  return {...imported,serverRefusal:result.serverRefusal??null,outdatedExporter:result.outdatedExporter??null,devClient,...(result.publication?{publication:result.publication}:{})};
 }

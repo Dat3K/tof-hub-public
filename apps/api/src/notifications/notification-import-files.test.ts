@@ -31,7 +31,7 @@ describe('Encrypted import file delivery', () => {
     expect(call.mock.calls[0]![1].message_id).toBe(1163);
     const caption=call.mock.calls.at(-1)![1].caption;
     expect(caption).toContain('Status: Completed');
-    expect(caption).toContain('File integrity verified');
+    expect(caption).not.toContain('File integrity verified');
     expect(caption).not.toContain('operation: #');
     expect(caption).not.toContain('#582');
     expect(caption).not.toContain(sha256);
@@ -153,7 +153,7 @@ describe('Encrypted import file delivery', () => {
     document.mockResolvedValue({ message_id: 42 });
     await files.deliver({ document } as unknown as TelegramClient, '123');
     expect(update.mock.calls[1]![0].data).toMatchObject({payload: null, payloadBytes: null, payloadChunks: {deleteMany: {}}, messageId: 42, deliveredAt: expect.any(Date)});
-    expect(document.mock.calls[1]![3]).toContain('game-data authenticity is not attested');
+    expect(document.mock.calls[1]![3]).not.toContain('game-data authenticity is not attested');
     expect(document.mock.calls[1]![3]).toContain('Player: Owner Name\nUID: 1302104471');
   });
 

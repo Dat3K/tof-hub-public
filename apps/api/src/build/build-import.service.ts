@@ -18,7 +18,7 @@ import {importProjectionFingerprint} from '../players/source-import';
 import {TestAccountsService} from '../players/test-accounts.service';
 import {NegativeCombatScoreService} from '../players/negative-combat-score.service';
 import {PwgIdentityService} from '../players/pwg-identity.service';
-import {buildGearDestination,legacyBuildGear,outdatedCaptureApp} from '../import/capture-import-policy';
+import {buildGearDestination,buildImportPublication,legacyBuildGear,outdatedCaptureApp} from '../import/capture-import-policy';
 import {RankingCacheService} from '../ranking/cache/ranking-cache.service';
 import {RankingCacheWarmupService} from '../ranking/cache/ranking-cache-warmup.service';
 import {NotificationsService} from '../notifications/notifications.service';
@@ -47,6 +47,8 @@ export function buildImportQueueSummary(result:Awaited<ReturnType<BuildImportSer
     region:result.region,
     server:result.server,
     gear:result.data.gear.length,
+    ...(result.inventory?{backpack:result.inventory.length}:{}),
+    publication:result.publication,
   };
 }
 
@@ -68,7 +70,7 @@ export class BuildImportService implements OnModuleInit {
   onModuleInit() {this.queue?.register('build-import',async(payload,{ip,execution})=>{
     const result=await this.import(JSON.parse(payload.toString('utf8')),ip,execution);
     // Refusals travel with the card: the browser reads the delivery, not the summary, and says why nothing was stored.
-    return withQueueDelivery(buildImportQueueSummary(result),{data:result.data,...(result.inventory?{inventory:result.inventory}:{}),source:result.source,
+    return withQueueDelivery(buildImportQueueSummary(result),{data:result.data,...(result.inventory?{inventory:result.inventory}:{}),source:result.source,publication:result.publication,
       ...(result.serverRefusal?{serverRefusal:result.serverRefusal}:{}),...(result.outdatedExporter?{outdatedExporter:result.outdatedExporter}:{})});
   },{recoveryVersion:buildRecoveryVersion(),projectionFingerprint:importProjectionFingerprint()});}
   getPublicKey() {return importPublicKeyInfo(this.privateKey);}
@@ -139,6 +141,7 @@ export class BuildImportService implements OnModuleInit {
     const {server,regionCode}=resolvePlayerServer({uid:card.capture.subject.uid});
     return {
       success:true as const,
+      publication:buildImportPublication(card,serverRefusal,devClient,outdatedExporter),
       data:card,
       ...(inventory?{inventory}:{}),
       source:{kind:'file' as const,digest,signature},

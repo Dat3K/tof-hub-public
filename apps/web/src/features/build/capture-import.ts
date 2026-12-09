@@ -272,8 +272,10 @@ export async function buildCaptureFromResult(result:BuildImportResult,catalog:Bu
     // Unknown or Warp (MMO) server: shown here, but the site stored nothing (no ranking, no saved profile).
     serverRefusal:result.serverRefusal??null,
     // Capture app older than the verified minimum: shown here, gear not verified or ranked.
-    outdatedExporter:result.outdatedExporter??null};
+    outdatedExporter:result.outdatedExporter??null,...(result.publication?{publication:result.publication}:{})};
 }
+
+export {publicationNotice} from './import-handoff';
 
 /** Notice suffix for a card the site showed but did not store. */
 export function serverRefusalNotice(refusal:PlayerServerRefusal|null,locale:BuildLocale,outdatedExporter:string|null=null) {

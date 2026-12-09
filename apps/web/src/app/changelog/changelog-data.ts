@@ -23,6 +23,15 @@ export interface ChangelogRelease {
 // Keep copy about visible changes; internal implementation belongs in docs.
 export const CHANGELOG_DATA: ChangelogRelease[] = [
   {
+    version: 'capture-2.3.1', label: {en: 'Live Capture 2.3.1', ru: 'Live Capture 2.3.1'},
+    date: '09.12.2026', client: 'Tools', clientRu: 'Инструменты',
+    summary: {en: 'Fixed Taiwan client detection and clarified import results.', ru: 'Исправлено определение тайваньского клиента и уточнены результаты импорта.'},
+    changes: [
+      {section: 'Live Capture', href: '/tools/capture/', tag: 'FIX', text: {en: 'Added support for UTF-16 launcher configs and Taiwan Live installations without saved updater branch state. Taiwan Test remains separate.', ru: 'Добавлена поддержка конфигов лаунчера в UTF-16 и Taiwan Live без сохранённого состояния ветки обновления. Taiwan Test определяется отдельно.'}},
+      {section: 'Tools', href: '/tools/build/', tag: 'FIX', text: {en: 'Import results now distinguish gear saved to the ranking from files opened for viewing only, with a reason when nothing was saved.', ru: 'Результат импорта теперь различает сохранение гира в рейтинг и открытие файла только для просмотра, с причиной отказа сохранения.'}},
+    ],
+  },
+  {
     version: 'capture-2.3.0',
     label: {en: 'Live Capture 2.3.0', ru: 'Live Capture 2.3.0'},
     date: '08.12.2026', client: 'Tools · Datamine', clientRu: 'Инструменты · Датамайн',

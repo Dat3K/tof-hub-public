@@ -23,7 +23,7 @@ export const NotificationEventSchema = z.object({
   bytes: z.number().int().nonnegative().max(128 * 1024 * 1024).optional(),
   state: z.enum(['complete', 'failed']).optional(), durationMs: z.number().nonnegative().optional(),
   identity: z.object({ uid: z.string().regex(/^\d{6,24}$/).optional(), nickname: z.string().max(64).optional() }).strict().optional(),
-  counts: z.partialRecord(z.enum(['total', 'stored', 'duplicates', 'rejected', 'inserted', 'unresolved', 'gear', 'observed']), z.number().int().nonnegative()).optional(),
+  counts: z.partialRecord(z.enum(['total', 'stored', 'duplicates', 'rejected', 'inserted', 'unresolved', 'gear', 'backpack', 'observed']), z.number().int().nonnegative()).optional(),
   source: z.string().max(100).optional(), code: z.string().max(80).optional(),
   message: z.string().max(1000).optional(), route: z.string().max(300).optional(),
   digest: z.string().max(80).optional(),

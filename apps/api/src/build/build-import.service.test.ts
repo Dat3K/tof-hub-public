@@ -21,12 +21,20 @@ function seal(value:unknown,format='tof-hub-build-sealed') {
     nonce:nonce.toString('base64url'),ciphertext:ciphertext.toString('base64url'),tag:cipher.getAuthTag().toString('base64url')};
 }
 describe('encrypted card import',()=>{
+  it('reports view-only unknown clients instead of claiming a ranking write',async()=>{
+    const store={store:async()=>{throw new Error('View-only capture must not write');}};
+    const importer=new BuildImportService(store as never);
+    const payload={...fixture,capture:{...fixture.capture,scan:scanFixture('unknown')}};
+    const result=await importer.import(seal(payload));
+    expect(result.publication).toEqual({status:'view-only',reason:'unknown-client',buildSaved:false});
+  });
   it('normalizes Capture 2.0.0 UID before storage and signing the returned card',async()=>{
     const snapshots:unknown[]=[];
     const importer=new BuildImportService({store:async(snapshot:unknown)=>{snapshots.push(snapshot);return {};}} as never);
     const payload={...fixture,capture:{...fixture.capture,exporterVersion:'2.0.0',subject:{uid:'1300701214',roleId:'55864639620286'}}};
     const result=await importer.import(seal(payload));
     expect(result.uid).toBe('130071214');
+    expect(result.publication.status).toBe('ranked');
     expect(result.data.capture.subject.uid).toBe('130071214');
     expect(snapshots[0]).toMatchObject({player:{uid:'130071214',roleId:'55864639620286'}});
     expect(result.source.digest).toBe(createHash('sha256').update(canonicalJson(result.data)).digest('hex'));
@@ -95,7 +103,7 @@ describe('encrypted card import',()=>{
     const inventory=[{itemId:'visor_OS_red',stats:[{attribute:'FireAtkAdded',value:1274.852539,tag:null}],beforeTitan:[{attribute:'FireAtkAdded',value:886.617493}],rolls:1,augmentCount:249}];
     const result=await handler!(Buffer.from(JSON.stringify(seal({...fixture,inventory}))),{ip:'192.0.2.1'});
     const output=result as {result:unknown;delivery:{data:unknown;inventory:unknown;source:unknown}};
-    expect(output.result).toEqual({success:true,uid:fixture.capture.subject.uid,name:fixture.profile.name,region:'EU',server:'Kuura',gear:fixture.gear.length});
+    expect(output.result).toEqual({success:true,uid:fixture.capture.subject.uid,name:fixture.profile.name,region:'EU',server:'Kuura',gear:fixture.gear.length,backpack:1,publication:{status:'ranked',reason:null,buildSaved:true}});
     expect(output.result).not.toHaveProperty('data');
     expect(output.result).not.toHaveProperty('inventory');
     expect(output.result).not.toHaveProperty('source');

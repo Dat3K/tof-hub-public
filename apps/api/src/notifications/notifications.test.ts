@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationEventSchema, NotificationSettingsSchema, DEFAULT_NOTIFICATION_SETTINGS, emptyFeedbackRatings, sanitizeErrorMessage, sanitizeError, type NotificationEvent } from '@tof-hub/contracts';
-import { feedbackNotificationTexts, notificationText, queueResultSummary } from './notification-format';
+import { feedbackNotificationTexts, notificationText, queueResultSummary, importFileNotificationText } from './notification-format';
 import { TelegramClient, TelegramFailure } from './telegram-client';
 import { NotificationsService } from './notifications.service';
 import { NotificationsController } from './notifications.module';
@@ -8,6 +8,18 @@ import { NotificationsController } from './notifications.module';
 const id = '319d693a-2d99-40c1-8a21-2ad943962142';
 const queued: NotificationEvent = { id, environment: 'normal', category: 'queue', type: 'queue.queued',
   at: '2026-10-14T16:00:00.000Z', jobId: id, seq: 1, action: 'build-import', requester: '123456abcdef', bytes: 2000 };
+
+it('distinguishes completed view-only files from persisted ranking gear',()=>{
+  const job={id,seq:1,kind:'build-import',state:'complete',createdAt:new Date(),startedAt:new Date(),finishedAt:new Date(),
+    result:{uid:'1303032510',gear:12,backpack:679,publication:{status:'view-only',reason:'unknown-client',buildSaved:false}},error:null} as Parameters<typeof importFileNotificationText>[2][number];
+  const view=importFileNotificationText(queued,'a'.repeat(64),[job]);
+  expect(view).toContain('Status: Not ranked — view only');
+  expect(view).toContain('Reason: unknown-client');expect(view).not.toContain('Status: Completed');
+  expect(view).toContain('Equipped gear: 12');expect(view).toContain('Backpack gear: 679');
+  expect(view).not.toContain('authenticity');
+  const ranked=importFileNotificationText(queued,'a'.repeat(64),[{...job,result:{gear:12,publication:{status:'ranked',reason:null,buildSaved:false}}}]);
+  expect(ranked).toContain('Status: Gear saved to ranking');expect(ranked).toContain('Build card: Not saved');
+});
 const feedback: NotificationEvent = { id, environment: 'normal', category: 'feedback', type: 'feedback.submitted',
   at: queued.at, feedback: { id, ratings: { ...emptyFeedbackRatings(), visual: 0, aiTrace: 10 },
     aiComment: '<b>literal text</b>', locale: 'ru', source: 'footer', notes: [

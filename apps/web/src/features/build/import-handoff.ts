@@ -1,4 +1,6 @@
-import type {BuildCapture,PlayerServerRefusal} from '@tof-hub/contracts';
+import {localeText} from '@/lib/i18n/text';
+import type {BuildLocale} from './types';
+import type {BuildCapture,PlayerServerRefusal,BuildImportPublication} from '@tof-hub/contracts';
 
 /** The server's answer to `POST /api/v1/build/import`: the decrypted, signed card and what the site did not store. */
 export interface BuildImportResult {
@@ -7,6 +9,7 @@ export interface BuildImportResult {
   source:{digest:string;signature?:string};
   serverRefusal?:PlayerServerRefusal;
   outdatedExporter?:string;
+  publication?:BuildImportPublication;
 }
 export type BuildImportPage='gacha'|'mmo';
 
@@ -31,4 +34,19 @@ export function takeBuildImport(page:BuildImportPage):BuildImportResult|null {
     sessionStorage.removeItem(HANDOFF_KEY);
     return result;
   } catch {return null;}
+}
+
+/** A successful file decode is not a successful ranking write. */
+export function publicationNotice(publication:BuildImportResult['publication'],locale:BuildLocale):string {
+  if(!publication)return '';
+  const t=localeText(locale);
+  if(publication.status==='ranked')return publication.buildSaved
+    ?t(' Gear saved to the ranking. Build card saved.', ' Гир сохранён в рейтинг. Карточка билда сохранена.')
+    :t(' Gear saved to the ranking. The build card was not saved because capture is still running or was interrupted. Stop capture and export again.', ' Гир сохранён в рейтинг. Карточка билда не сохранена: сбор ещё идёт или был прерван. Остановите сбор и экспортируйте файл заново.');
+  if(publication.status==='pioneer')return t(' Gear saved to the separate Pioneer ranking.', ' Гир сохранён в отдельный рейтинг Pioneer.');
+  if(publication.status==='profile-only')return t(' Player data saved. Gear and build card were not saved to the ranking.', ' Данные игрока сохранены. Гир и карточка билда не сохранены в рейтинг.');
+  if(publication.reason==='unknown-client')return t(' View only: the game client could not be identified. Gear and build were not saved. Update the capture app and capture again.', ' Только просмотр: не удалось определить игровой клиент. Гир и билд не сохранены. Обновите приложение захвата и снимите данные заново.');
+  if(publication.reason==='conflicting-client')return t(' View only: game installation settings disagree. Gear and build were not saved. Check the selected client and capture again.', ' Только просмотр: настройки установки игры противоречат друг другу. Гир и билд не сохранены. Проверьте выбранный клиент и снимите данные заново.');
+  if(publication.reason==='test-client')return t(' View only: this test client cannot enter the live ranking. Gear and build were not saved.', ' Только просмотр: этот тестовый клиент не допускается в Live-рейтинг. Гир и билд не сохранены.');
+  return '';
 }

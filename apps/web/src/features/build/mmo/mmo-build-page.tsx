@@ -135,6 +135,7 @@ export function MmoBuildPage({catalog,profile}:{catalog:MmoBuildCatalog;profile?
     setImporting(true);setNotice('');
     try {
       const {importMmoCapture,mmoCaptureFromResult}=await import('./capture-import');
+      const {publicationNotice}=await import('../capture-import');
       const handedOver=!(source instanceof File);
       const imported=handedOver?mmoCaptureFromResult(source,catalog,locale):await importMmoCapture(source,catalog,locale,setQueueJob);
       setDraft(imported.draft);setEditing(false);setManualEditor(false);
@@ -142,6 +143,7 @@ export function MmoBuildPage({catalog,profile}:{catalog:MmoBuildCatalog;profile?
         pet:'Smart Servant',weapons:t('weapons'),gear:t('equipment'),panel:t('attributes')};
       setNotice([handedOver?t('The file was imported on the Build page and opened here.'):'',
         t('The MMO card is filled from the file.'),
+        publicationNotice(imported.publication,locale),
         imported.missing.length?fillText(t('Not received at this login: {0}.', 'Не пришло при этом входе: {0}.'), [imported.missing.map(part=>parts[part]).join(', ')]):'',
         imported.devClient?fillText(t('{0} DEV client: the card is shown, the player was not saved.', '{0} DEV-клиент: карточка показана, игрок не сохранён.'), [imported.devClient==='korea-dev'?'Korea':'Taiwan']):'',
         imported.outdatedExporter?fillText(t('The capture app is older than {0}: the player was not saved.', 'Приложение захвата старше {0}: игрок не сохранён.'), [imported.outdatedExporter]):'',

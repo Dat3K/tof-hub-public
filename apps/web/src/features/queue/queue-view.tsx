@@ -8,6 +8,8 @@ import {useLocale} from '@/lib/i18n';
 import {apiFailure,type ApiFailure} from '@/lib/api-response';
 import {ApiFailureState} from '@/components/site-shell/api-failure-state';
 import {resolvePlayerServer} from '@tof-hub/contracts';
+import type {BuildImportPublication} from '@tof-hub/contracts';
+import {publicationNotice} from '../build/import-handoff';
 import {fetchBoard,fetchJob,formatWait,rememberedJobs,type QueueBoard,type QueueJob,type QueueKind,type QueueState} from './client';
 import { queueKindLabel, queueStateLabel } from './labels';
 import {formatDate} from '@/lib/i18n/format';
@@ -225,6 +227,7 @@ function ResultLine({job,locale}:{job:QueueJob;locale:Locale}) {
         {subject&&<span className="font-semibold text-white">{subject}</span>}
         {subject&&<span className="text-slate-400">·</span>}
         {gear!==null&&<span>{fillText(localeText(locale)('Equipped items: {0}.', 'Предметов экипировки: {0}.'), [gear])}</span>}
+        {!!result.publication&&<span className="basis-full text-slate-300">{publicationNotice(result.publication as BuildImportPublication,locale)}</span>}
         {subj.uid&&<Link className="text-amber-200 underline underline-offset-2 hover:text-amber-100" href={`/tools/build/${encodeURIComponent(subj.uid)}/`}>
           {t('Profile →','Профиль →')}
         </Link>}

@@ -126,7 +126,6 @@ export class NotificationImportFiles {
       });
       const caption = `${row.environment === 'local' ? '[LOCAL] ' : ''}ToF Hub · ${row.kind==='build'?'build file':row.kind==='players'?'players file':'wish history'}\n`
         + `Player: ${row.ownerNickname?.replace(/[\r\n\u0000-\u001f\u007f]/g, ' ').slice(0,64) || 'Unknown'}\nUID: ${row.ownerUid || 'Unknown'}\n`
-        + `File integrity verified; game-data authenticity is not attested.\n`
         + `${row.parts > 1 ? `Part ${row.part}/${row.parts}; join in order.\n` : ''}File ID: ${row.sha256.slice(0,12)}…${row.sha256.slice(-8)}`;
       const sent = await telegram.document(owner, row.filename, payload, caption);
       await this.prisma.notificationImportFile.update({ where: { id: row.id }, data: {

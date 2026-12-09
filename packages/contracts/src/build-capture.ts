@@ -120,3 +120,10 @@ export const BuildCaptureSchema=z.object({
 });
 
 export type BuildCapture=z.infer<typeof BuildCaptureSchema>;
+
+/** Persistence outcome, independent of successful decryption/display. Optional on older API results. */
+export interface BuildImportPublication {
+  status:'ranked'|'pioneer'|'profile-only'|'view-only';
+  buildSaved:boolean;
+  reason:'unknown-client'|'conflicting-client'|'test-client'|'unknown-server'|'unsupported-game'|'outdated-exporter'|null;
+}

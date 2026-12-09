@@ -341,7 +341,7 @@ export function BuildPage({catalog,profile,preview}:{catalog:BuildCatalog;profil
   async function importCapture(source:File|BuildImportResult) {
     setImporting(true);setNotice('');
     try {
-      const {importBuildCapture,buildCaptureFromResult,serverRefusalNotice}=await import('./capture-import');
+      const {importBuildCapture,buildCaptureFromResult,serverRefusalNotice,publicationNotice}=await import('./capture-import');
       const handedOver=!(source instanceof File);
       const imported=handedOver?await buildCaptureFromResult(source,catalog,locale):await importBuildCapture(source,catalog,locale,setQueueJob),next=imported.draft;
       // Values the catalog does not know stay empty; their list is in the capture-date tooltip (no block moves the page).
@@ -352,7 +352,7 @@ export function BuildPage({catalog,profile,preview}:{catalog:BuildCatalog;profil
       setNotice((handedOver?t('The file was imported on the MMO page and opened here. '):'')+(failed.length?t('Build imported, but browser storage could not save both pages.')
         :missing?fillText(t('Build and Optimizer filled from the file. Part of the profile was not captured at game login: {0}, listed in capture info.', 'Билд и оптимайзер заполнены из файла. Часть профиля не была заснята при входе в игру ({0}), список — в подсказке о скане.'), [missing])
         :t('Build and Optimizer filled from the file.'))
-        +serverRefusalNotice(imported.serverRefusal,locale,imported.outdatedExporter));
+        +publicationNotice(imported.publication,locale)+serverRefusalNotice(imported.serverRefusal,locale,imported.outdatedExporter));
     } catch(error) {
       // A login snapshot under flat/unknown temporary ATK cannot be corrected: ask for a clean capture.
       if(error instanceof Error&&error.name==='TemporaryAttackError')setNotice(fillText(t('At login, temporary ATK buffs were active ({0}). Leave combat, wait for them to expire, re-enter the game and capture again.', 'При входе были активны временные бафы ATK ({0}). Выйдите из боя, дождитесь окончания бафов, перезайдите в игру и снимите заново.'), [(error as Error&{buffs:string}).buffs]));

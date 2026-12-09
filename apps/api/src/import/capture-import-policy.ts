@@ -1,4 +1,4 @@
-import {MIN_CAPTURE_APP_VERSION,canPublishGearCapture,exporterVersionAtLeast,isPioneerCapture,type BuildCapture,type CaptureSession} from '@tof-hub/contracts';
+import {MIN_CAPTURE_APP_VERSION,canPublishGearCapture,canSaveBuildCapture,exporterVersionAtLeast,isPioneerCapture,type BuildCapture,type CaptureSession,type BuildImportPublication,type PlayerServerRefusal} from '@tof-hub/contracts';
 
 /** Pre-fix 0.1.0 exported a running scan. Accept its gear, never claim a completed scan or verified combat. */
 export function legacyBuildGear(capture:{capture:Pick<BuildCapture['capture'],'scan'|'exporterVersion'|'exportedAt'>}):boolean {
@@ -25,6 +25,16 @@ export function buildGearDestination(capture:BuildCapture,enforce=ENFORCE_CAPTUR
   if(isPioneerCapture(capture.capture.scan))return 'pioneer';
   if(canPublishGearCapture(capture.capture.scan))return 'live';
   return legacyBuildGear(capture)?capture.capture.scan!.distribution==='global-pioneer'?'pioneer':'live':null;
+}
+
+export function buildImportPublication(capture:BuildCapture,refusal:PlayerServerRefusal|null,blocked:boolean,outdated:string|null):BuildImportPublication {
+  const destination=buildGearDestination(capture);
+  if(blocked)return {status:'view-only',buildSaved:false,reason:'test-client'};
+  if(outdated)return {status:'view-only',buildSaved:false,reason:'outdated-exporter'};
+  if(refusal)return {status:capture.mmo&&refusal==='unsupported-game'&&destination==='live'?'profile-only':'view-only',buildSaved:false,reason:refusal};
+  if(destination==='pioneer')return {status:'pioneer',buildSaved:false,reason:null};
+  if(destination==='live')return {status:'ranked',buildSaved:!legacyBuildGear(capture)&&canSaveBuildCapture(capture.capture.scan),reason:null};
+  return {status:'view-only',buildSaved:false,reason:capture.capture.scan?.install?.status==='conflict'?'conflicting-client':capture.capture.scan?.environment==='test'?'test-client':'unknown-client'};
 }
 
 /** Old detector conflicts are evidence of test participation only, never permission to publish live gear. */
