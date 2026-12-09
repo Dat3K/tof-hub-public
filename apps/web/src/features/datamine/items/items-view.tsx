@@ -128,13 +128,15 @@ export function ItemsView({ initialData, tradeRules, initialLocale, initialMode,
   const percentFormat = useMemo(() => new Intl.NumberFormat(intlLocale(currentLocale), {
     style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 0,
   }), [currentLocale]);
-  const tradeLabel = translateUiText('Trade Station', currentLocale);
+  const tradeRulesReference = useMemo(() => tradeRules?.en && tradeRules.observedAt && tradeRules.serverTimeZone
+    ? {en: tradeRules.en, observedAt: tradeRules.observedAt, serverTimeZone: tradeRules.serverTimeZone}
+    : null, [tradeRules]);
 
   // Seed from the server-parsed URL params (?mode=&filter=&q=) so a shared
   // link fetches the selected dataset immediately instead of loading gacha
   // and refetching after mount.
   const [mode, setMode] = useState<ItemsMode>(initialMode ?? 'gacha');
-  const [filter, setFilter] = useState<ItemsFilter>(resolveItemsFilter(initialMode ?? 'gacha', initialFilter));
+  const [filter, setFilter] = useState<ItemsFilter>(resolveItemsFilter(initialFilter));
   const [search, setSearch] = useState(initialSearch ?? '');
   const [tradeFilter, setTradeFilter] = useState(() => initialTradeFilter ?? resolveItemsTradeFilter('gacha'));
   const [sortState, setSortState] = useState<{ column: ItemsSortColumn; direction: ItemsSortDirection }>({
@@ -171,6 +173,12 @@ export function ItemsView({ initialData, tradeRules, initialLocale, initialMode,
     }
     return mergeItemsData(initialData, mode);
   }, [initialData, mode, dynamicDatasets, mmoRows]);
+
+  // The Renamed chip only exists where the curated rename table actually matched rows.
+  const showRenamedFilter = useMemo(
+    () => mode !== 'mmo' || currentRows.some(row => row.rename.trim().length > 0),
+    [currentRows, mode],
+  );
 
   // Fetch the full gacha dataset only while gacha is active. A shared
   // ?mode=mmo link must not pay for the gacha payload before the mmo one.
@@ -261,7 +269,7 @@ export function ItemsView({ initialData, tradeRules, initialLocale, initialMode,
       const params = new URLSearchParams(window.location.search);
       const nextMode = params.get('mode') === 'mmo' ? 'mmo' : 'gacha';
       setMode(nextMode);
-      setFilter(resolveItemsFilter(nextMode, params.get('filter')));
+      setFilter(resolveItemsFilter(params.get('filter')));
       const category = resolveItemsTradeFilter(nextMode, params.get('section'), params.get('type'));
       setTradeFilter(previous => previous.section === category.section && previous.type === category.type ? previous : category);
 
@@ -305,7 +313,7 @@ export function ItemsView({ initialData, tradeRules, initialLocale, initialMode,
     const selectedItem = new URLSearchParams(window.location.search).get('item');
     if (selectedItem && search === selectedItem) params.set('item', selectedItem);
     if (mode !== 'gacha') params.set('mode', mode);
-    if (filter !== resolveItemsFilter(mode)) params.set('filter', filter);
+    if (filter !== 'all') params.set('filter', filter);
     if (search.trim()) params.set('q', search.trim());
     if (mode === 'mmo' && tradeFilter.section) {
       params.set('section', tradeFilter.section);
@@ -443,7 +451,7 @@ export function ItemsView({ initialData, tradeRules, initialLocale, initialMode,
 
   const changeMode = (nextMode: ItemsMode) => {
     setMode(nextMode);
-    setFilter(resolveItemsFilter(nextMode));
+    setFilter('all');
     setTradeFilter(resolveItemsTradeFilter(nextMode));
   };
 
@@ -471,43 +479,37 @@ export function ItemsView({ initialData, tradeRules, initialLocale, initialMode,
           <CatalogControls.Left className={styles.controlFilters}>
             <FilterGroup label={translateUiText('Items', currentLocale)} ariaLabel={copy.rowFilterAria} layout="flow">
               <FilterChip value="all" active={filter === 'all'} onClick={() => setFilter('all')}>{copy.all}</FilterChip>
-              <FilterChip value="renamed" active={filter === 'renamed'} onClick={() => setFilter('renamed')}>{copy.renamed}</FilterChip>
+              {showRenamedFilter ? (
+                <FilterChip value="renamed" active={filter === 'renamed'} onClick={() => setFilter('renamed')}>{copy.renamed}</FilterChip>
+              ) : null}
             </FilterGroup>
-            {mode === 'mmo' ? (
-              <FilterGroup label={tradeLabel} ariaLabel={tradeLabel} layout="flow" className="filter-hover-preview">
-                <FilterChip value="tradeable" variant="yellow" className={styles.tradeFilter} active={filter === 'tradeable'} onClick={() => setFilter('tradeable')}>
-                  {translateUiText('Can be listed', currentLocale)}
-                </FilterChip>
-                <FilterChip value="unlistable" variant="flame" className={styles.tradeFilter} active={filter === 'unlistable'} onClick={() => setFilter('unlistable')}>
-                  {translateUiText('Cannot be listed', currentLocale)}
-                </FilterChip>
-                {tradeRules?.en && tradeRules.observedAt && tradeRules.serverTimeZone
-                  ? <ItemsTradeRules rules={{en: tradeRules.en, observedAt: tradeRules.observedAt, serverTimeZone: tradeRules.serverTimeZone}} locale={currentLocale} />
-                  : null}
-              </FilterGroup>
-            ) : null}
-            {mode === 'mmo' && categories.length > 0 ? (
-              <div className={styles.tradeCategories}>
-                <SortListbox presentation="field" label={null} viewportTopInset={headerInset} ariaLabel={translateUiText('Category', currentLocale)}
-                  value={selectedCategory?.id ?? ''} onChange={section => setTradeFilter({section, type: null})}
-                  options={[{value: '', label: translateUiText('All categories', currentLocale)},
-                    ...categories.map(category => ({value: category.id, label: category.name}))]}
-                />
-                <SortListbox presentation="field" label={null} viewportTopInset={headerInset} ariaLabel={translateUiText('Type', currentLocale)}
-                  value={selectedCategory && selectedType ? `${selectedCategory.id}:${selectedType.index}` : ''}
-                  onChange={value => {
-                    const option = typeOptions.find(type => type.value === value);
-                    setTradeFilter({section: option?.section ?? selectedCategory?.id ?? '', type: option?.type ?? null});
-                  }}
-                  options={[{value: '', label: translateUiText('All types', currentLocale)}, ...typeOptions]}
-                  renderOption={option => {
-                    if (selectedCategory || !option.value) return option.label;
-                    const type = typeOptions.find(entry => entry.value === option.value);
-                    return type ? <span className={styles.tradeTypeOption}>
-                      {type.name}<span className={styles.tradeTypeCategory}>{type.categoryName}</span>
-                    </span> : option.label;
-                  }}
-                />
+            {mode === 'mmo' && (categories.length > 0 || tradeRulesReference) ? (
+              <div className={categories.length > 0 ? styles.tradeCategories : `${styles.tradeCategories} ${styles.tradeCategoriesSolo}`}>
+                {categories.length > 0 ? (
+                  <>
+                    <SortListbox presentation="field" label={null} viewportTopInset={headerInset} ariaLabel={translateUiText('Category', currentLocale)}
+                      value={selectedCategory?.id ?? ''} onChange={section => setTradeFilter({section, type: null})}
+                      options={[{value: '', label: translateUiText('All categories', currentLocale)},
+                        ...categories.map(category => ({value: category.id, label: category.name}))]}
+                    />
+                    <SortListbox presentation="field" label={null} viewportTopInset={headerInset} ariaLabel={translateUiText('Type', currentLocale)}
+                      value={selectedCategory && selectedType ? `${selectedCategory.id}:${selectedType.index}` : ''}
+                      onChange={value => {
+                        const option = typeOptions.find(type => type.value === value);
+                        setTradeFilter({section: option?.section ?? selectedCategory?.id ?? '', type: option?.type ?? null});
+                      }}
+                      options={[{value: '', label: translateUiText('All types', currentLocale)}, ...typeOptions]}
+                      renderOption={option => {
+                        if (selectedCategory || !option.value) return option.label;
+                        const type = typeOptions.find(entry => entry.value === option.value);
+                        return type ? <span className={styles.tradeTypeOption}>
+                          {type.name}<span className={styles.tradeTypeCategory}>{type.categoryName}</span>
+                        </span> : option.label;
+                      }}
+                    />
+                  </>
+                ) : null}
+                {tradeRulesReference ? <ItemsTradeRules rules={tradeRulesReference} locale={currentLocale} /> : null}
               </div>
             ) : null}
           </CatalogControls.Left>

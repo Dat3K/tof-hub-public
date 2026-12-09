@@ -1,9 +1,10 @@
 # MMO Trade Station
 
-The MMO catalog at `/datamine/items/?mode=mmo` shows Trade Station reference
-prices, listing ranges, availability, categories and rules. It uses client
-reference data and dated observations from the Overseas station. The extraction
-and rules build on [Dat3K's contribution](https://github.com/smilekritik/tof-hub-public/pull/5).
+The MMO catalog at `/datamine/items/?mode=mmo` lists every MMO item. Rows with a
+Trade Station entry carry its reference price, listing band and availability;
+the category tree and rules describe the station. It uses client reference data
+and dated observations from the Overseas station. The extraction and rules
+build on [Dat3K's contribution](https://github.com/smilekritik/tof-hub-public/pull/5).
 
 ## Extraction and publication
 

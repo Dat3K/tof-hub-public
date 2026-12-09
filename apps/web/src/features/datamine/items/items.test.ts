@@ -15,11 +15,12 @@ import {
   sortItemRows,
 } from './items-domain';
 import { ITEMS_COPY } from './items-copy';
+import { resolveItemsFilter } from './items-types';
 import { mergeTradeStationItems } from '../../../../../../scripts/normalize-game-data/adapters/items';
 import { buildRow } from '../../../../../../scripts/game-processors/processors/build-trade-station';
 
 describe('Items Datamine Feature', () => {
-  it('joins by item ID and keeps unlistable and unknown MMO items distinct', () => {
+  it('joins by item ID and keeps non-listable and unknown MMO items distinct', () => {
     const item = {name: 'Trade name', icon: '', quality: ''};
     const fixture = (id: string, canList: boolean) => buildRow(id, {
       TradeBasePrice: {Amount: 10}, PutAwardRange: {X: 0.5, Y: 2}, bCanList: canList,
@@ -37,8 +38,7 @@ describe('Items Datamine Feature', () => {
       name: 'Localized item', trade: {basePrice: 10, minPrice: 5, maxPrice: 20, canList: true},
     });
     expect(rows.find(row => row.id === 'EXACT')?.trade).toBeUndefined();
-    expect(filterItemRows(rows, 'tradeable', '').map(row => row.id)).toEqual(['exact']);
-    expect(filterItemRows(rows, 'unlistable', '').map(row => row.id)).toEqual(['trade-only']);
+    expect(filterItemRows(rows, 'all', '').map(row => row.id)).toEqual(['exact', 'EXACT', 'trade-only']);
     expect(rows.find(row => row.id === 'trade-only')?.num).toBe('11');
     expect(sortItemRows(rows, 'num', 'descending', 'en').map(row => row.num)).toEqual(['11', '10', '1']);
     expect(sortItemRows(rows, 'trade', 'descending', 'en').at(-1)?.id).toBe('EXACT');
@@ -58,7 +58,7 @@ describe('Items Datamine Feature', () => {
       {id: 'supply', name: 'Supply', types: [{index: 0, name: 'Materials'}, {index: 3, name: '#3'}]},
       {id: 'rare', name: 'rare', types: [{index: 0, name: '#0'}, {index: 2, name: '#2'}]},
     ]);
-    expect(filterItemRows(rows, 'tradeable', '', undefined, {section: 'supply', type: 0}).map(item => item.id)).toEqual(['a']);
+    expect(filterItemRows(rows, 'all', '', undefined, {section: 'supply', type: 0}).map(item => item.id)).toEqual(['a']);
   });
 
   describe('Baseline Items Integrity', () => {
@@ -145,6 +145,13 @@ describe('Items Datamine Feature', () => {
       renamedOnly.forEach((item) => {
         expect(item.rename.trim().length).toBeGreaterThan(0);
       });
+    });
+
+    it('maps legacy trade filters to the full item list', () => {
+      expect(resolveItemsFilter('unlistable')).toBe('all');
+      expect(resolveItemsFilter('tradeable')).toBe('all');
+      expect(resolveItemsFilter('renamed')).toBe('renamed');
+      expect(resolveItemsFilter(undefined)).toBe('all');
     });
 
     it('filters by search query across ID, name, and original', () => {

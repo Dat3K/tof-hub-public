@@ -155,8 +155,6 @@ export function filterItemRows(
   const searchNeedle = search.trim().toLocaleLowerCase();
 
   return rows.filter((row) => {
-    if (filter === 'tradeable' && row.trade?.canList !== true) return false;
-    if (filter === 'unlistable' && row.trade?.canList !== false) return false;
     if (tradeFilter?.section && row.trade?.section !== tradeFilter.section) return false;
     if (tradeFilter?.type != null && row.trade?.type !== tradeFilter.type) return false;
     if (filter === 'renamed' && !row.rename.trim()) {

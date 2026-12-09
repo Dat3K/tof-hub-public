@@ -2,7 +2,7 @@ import type { DatamineItemsDataset, ItemTradeData, ItemTradeReference } from '@t
 import type { Rarity } from '@tof-hub/game-domain';
 
 export type ItemsMode = 'gacha' | 'mmo';
-export type ItemsFilter = 'all' | 'renamed' | 'tradeable' | 'unlistable';
+export type ItemsFilter = 'all' | 'renamed';
 export interface ItemsTradeFilter {
   section: string;
   type: number | null;
@@ -14,10 +14,8 @@ export function resolveItemsTradeFilter(mode: ItemsMode, section?: string | null
   return {section, type: index !== null && Number.isSafeInteger(index) ? index : null};
 }
 
-export function resolveItemsFilter(mode: ItemsMode, value?: string | null): ItemsFilter {
-  if (value === 'all' || value === 'renamed') return value;
-  if (mode === 'mmo') return value === 'unlistable' ? 'unlistable' : 'tradeable';
-  return 'all';
+export function resolveItemsFilter(value?: string | null): ItemsFilter {
+  return value === 'renamed' ? 'renamed' : 'all';
 }
 export type ItemsSortColumn = 'num' | 'icon' | 'id' | 'name' | 'description' | 'original' | 'rename' | 'trade';
 export type ItemsSortDirection = 'ascending' | 'descending';

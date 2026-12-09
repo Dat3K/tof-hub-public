@@ -52,26 +52,6 @@
   box-shadow: none;
 }
 
-.tradeFilter[data-val="tradeable"][aria-pressed="true"] {
-  --trade-filter-tone: var(--dm-gold, #f5d97a);
-  color: var(--trade-filter-tone);
-  background: color-mix(in srgb, var(--trade-filter-tone) 12%, transparent);
-  border-color: color-mix(in srgb, var(--trade-filter-tone) 48%, transparent);
-  box-shadow: none;
-}
-
-.tradeFilter[data-val="unlistable"][aria-pressed="true"] {
-  color: #fca5a5;
-  background: rgba(239, 68, 68, 0.12);
-  border-color: rgba(239, 68, 68, 0.62);
-  box-shadow: 0 0 0.625rem rgba(239, 68, 68, 0.18);
-}
-
-.tradeFilter[aria-pressed="true"]:focus-visible {
-  outline: 0.125rem solid currentColor;
-  outline-offset: 0.125rem;
-}
-
 .tradeHelp {
   display: grid;
   flex: none;
@@ -105,9 +85,15 @@
 .tradeCategories {
   --sort-menu-max-height: 26rem;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: center;
   gap: 0.375rem;
   width: min(19rem, 100%);
+}
+
+.tradeCategoriesSolo {
+  grid-template-columns: auto;
+  width: auto;
 }
 
 .tradeTypeOption {
@@ -562,13 +548,6 @@ button.iconFrame:hover {
 .tradeReference .sortHeader {
   justify-content: center;
   text-align: center;
-}
-
-.tradeUnavailable {
-  display: inline-block;
-  color: var(--dm-danger-soft, #dda0a5);
-  font-size: 1rem;
-  line-height: 1.25rem;
 }
 
 .tradeAmount {
