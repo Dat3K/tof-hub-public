@@ -30,7 +30,7 @@ describe('capture import compatibility',()=>{
         appId:'1000129',cdn:'global',appVersion:'2.5.0',resVersion:'6.4.1',reasons:['launcher channel HTIntlSteam contradicts the resource branch']}}};
     expect(buildGearDestination(build)).toBe('live');
     expect(buildGearDestination({...build,capture:{...build.capture,exporterVersion:'1.0.9'}},true)).toBeNull();
-    expect(canSaveBuildCapture(build.capture.scan)).toBe(false);
+    expect(canSaveBuildCapture(build.capture.scan)).toBe(true);
     const scan=build.capture.scan!,install=scan.install!;
     expect(buildGearDestination({...build,capture:{...build.capture,scan:{...scan,install:{...install,resourceBranch:'OBPC_Xianqian'}}}})).toBeNull();
     expect(buildGearDestination({...build,capture:{...build.capture,scan:{...scan,install:{...install,reasons:[...install.reasons,'another client was detected earlier in this scan']}}}})).toBeNull();

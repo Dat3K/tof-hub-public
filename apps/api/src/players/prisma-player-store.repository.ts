@@ -86,6 +86,10 @@ export class PrismaPlayerStoreRepository implements PlayerStoreRepository {
     const existing=await this.client.upload.findUnique({where:{kind_fileSha256:{kind:upload.kind,fileSha256:upload.fileSha256}}});
     return existing?null:(await this.client.upload.create({data:{...upload,...(creation?{id:creation.id}:{})}})).id;
   }
+  async findUploadBuild(upload:Pick<UploadWrite,'kind'|'fileSha256'>) {
+    const row=await this.client.upload.findUnique({where:{kind_fileSha256:{kind:upload.kind,fileSha256:upload.fileSha256}},select:{id:true,builds:{select:{id:true},take:1}}});
+    return row?{uploadId:row.id,buildId:row.builds[0]?.id??null}:null;
+  }
   async upsertGear(gear:GearWrite,uploadId:string|null,creation?:PlannedIdentity):Promise<StoredGear> {
     const existing=await this.client.gearItem.findUnique({where:{playerId_fingerprint:{playerId:gear.playerId,fingerprint:gear.fingerprint}}});
     if(!existing){
@@ -170,9 +174,11 @@ export class PrismaPlayerStoreRepository implements PlayerStoreRepository {
     }
   }
   async createBuild(build:{playerId:string;uploadId:string|null;capturedAt:Date;combatScore:number|null;element:string|null;role:string|null;draft:unknown;gear:{slot:string;gearId:string}[]},creation?:PlannedIdentity) {
-    await this.client.build.updateMany({where:{playerId:build.playerId,isCurrent:true},data:{isCurrent:false}});
+    const newer=await this.client.build.findFirst({where:{playerId:build.playerId,isCurrent:true,capturedAt:{gt:build.capturedAt}},select:{id:true}});
+    const isCurrent=!newer;
+    if(isCurrent)await this.client.build.updateMany({where:{playerId:build.playerId,isCurrent:true},data:{isCurrent:false}});
     const created=await this.client.build.create({data:{...(creation?{id:creation.id}:{}),playerId:build.playerId,uploadId:build.uploadId,capturedAt:build.capturedAt,combatScore:build.combatScore,
-      element:build.element,role:build.role,draft:json(build.draft),gear:{create:build.gear.map(item=>({slot:item.slot,gearItemId:item.gearId}))}}});
+      element:build.element,role:build.role,draft:json(build.draft),isCurrent,gear:{create:build.gear.map(item=>({slot:item.slot,gearItemId:item.gearId}))}}});
     await this.bumpRankingRevision();
     return created.id;
   }

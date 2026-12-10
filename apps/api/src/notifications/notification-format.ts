@@ -151,7 +151,7 @@ export function importFileNotificationText(event:NotificationEvent,sha256:string
       'outdated-exporter':'Update the capture app and capture again.',
     };
     if(publication.reason)lines.push('Reason: '+publication.reason,'Details: '+reasons[publication.reason]);
-    if(publication.status==='ranked')lines.push(publication.buildSaved?'Build card: Saved':'Build card: Not saved — the recording was not completed. Stop capture and export again to save the card.');
+    if(publication.status==='ranked')lines.push(publication.buildSaved?'Build card: Saved':'Build card: Not saved from this file');
   }
   if(latest?.startedAt)lines.push(`Queue wait: ${Math.max(0,(latest.startedAt.getTime()-latest.createdAt.getTime())/1000).toFixed(1)} s`);
   if(latest?.startedAt&&latest.finishedAt)lines.push(`Processing and ranking update: ${Math.max(0,(latest.finishedAt.getTime()-latest.startedAt.getTime())/1000).toFixed(1)} s`);

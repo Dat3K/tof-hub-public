@@ -36,15 +36,17 @@ export class PlayerStateReader {
   read(identity:Identity,upload:Omit<UploadWrite,'playerId'>|undefined):Promise<ReadState> {
     return this.client.$transaction(async tx=>{
       const repository=new PrismaPlayerStoreRepository(tx),player=await repository.findPlayer(identity);
-      const existingUpload=upload?await tx.upload.findUnique({where:{kind_fileSha256:{kind:upload.kind,fileSha256:upload.fileSha256}},
-        select:{kind:true,fileSha256:true}}):null;
+      const uploadRow=upload?await tx.upload.findUnique({where:{kind_fileSha256:{kind:upload.kind,fileSha256:upload.fileSha256}},
+        select:{kind:true,fileSha256:true,id:true,builds:{select:{id:true},take:1}}}):null;
+      const existingUpload=uploadRow?{kind:uploadRow.kind,fileSha256:uploadRow.fileSha256,id:uploadRow.id,buildId:uploadRow.builds[0]?.id??null}:null;
       if(!player)return {state:{player:null,gear:[],gearScores:[],currentBuildGearIds:[],scoredGearIds:[],upload:existingUpload},version:null};
-      const [gear,gearScores,currentBuildGearIds,scoredGearIds,version]=await Promise.all([
+      const [gear,gearScores,currentBuildGearIds,scoredGearIds,version,currentBuild]=await Promise.all([
         repository.listGear(player.id),this.sourceOnly?Promise.resolve([]):repository.listGearScores(player.id),repository.listCurrentBuildGearIds(player.id),
         this.sourceOnly?Promise.resolve([]):repository.listScoredGearIds(player.id),tx.playerImportVersion.findUnique({where:{playerId:player.id}}),
+        tx.build.findFirst({where:{playerId:player.id,isCurrent:true},select:{capturedAt:true}}),
       ]);
       if(!version)throw new Error('Player import version is missing');
-      return {state:{player:playerFields(player),gear,gearScores,currentBuildGearIds,scoredGearIds,upload:existingUpload},version};
+      return {state:{player:playerFields(player),gear,gearScores,currentBuildGearIds,currentBuildAt:currentBuild?.capturedAt??null,scoredGearIds,upload:existingUpload},version};
     },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15_000,maxWait:15_000});
   }
 }

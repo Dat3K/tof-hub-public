@@ -23,6 +23,14 @@ export interface ChangelogRelease {
 // Keep copy about visible changes; internal implementation belongs in docs.
 export const CHANGELOG_DATA: ChangelogRelease[] = [
   {
+    version: 'build-snapshot-import-20261211', label: {en: 'Build imports', ru: 'Импорт билдов'},
+    date: '11.12.2026', client: 'Tools', clientRu: 'Инструменты',
+    summary: {en: 'Build cards save while capture continues running.', ru: 'Карточки билдов сохраняются при работающем сборщике.'},
+    changes: [
+      {section: 'Tools', href: '/tools/build/', tag: 'FIX', text: {en: 'Fixed saving build files exported during capture. Existing files can be imported again to recover missing cards without another scan.', ru: 'Исправлено сохранение билдов, экспортированных во время сбора. Уже полученный файл можно импортировать повторно, чтобы восстановить пропущенную карточку без нового скана.'}},
+    ],
+  },
+  {
     version: 'capture-2.3.1', label: {en: 'Live Capture 2.3.1', ru: 'Live Capture 2.3.1'},
     date: '09.12.2026', client: 'Tools', clientRu: 'Инструменты',
     summary: {en: 'Fixed Taiwan client detection and clarified import results.', ru: 'Исправлено определение тайваньского клиента и уточнены результаты импорта.'},

@@ -29,7 +29,7 @@ describe.skipIf(!url)('Import Core: real HTTP and atomic PostgreSQL commits',()=
   const catalog=loadScoringCatalog()!,fingerprint=projectionFingerprint(catalog);
   let app:Awaited<ReturnType<typeof NestFactory.create>>,client:ImportCoreClient;
   const jobId=randomUUID(),workerId=randomUUID(),role=String(BigInt('0x'+randomUUID().replaceAll('-','').slice(0,9))),uid='13007'+role;
-  const unit:JobUnit={lease:{jobId,workerId,version:1},key:'profile:0',inputHash:sha('profile:0'),advance:true,projectionFingerprint:fingerprint};
+  const unit:JobUnit={lease:{jobId,workerId,version:1},key:'profile:0',inputHash:sha('profile:0:'+jobId),advance:true,projectionFingerprint:fingerprint};
   beforeAll(async()=>{
     if(!url||!['127.0.0.1','localhost'].includes(new URL(url).hostname)||!new URL(url).pathname.endsWith('_test'))throw new Error('Local isolated *_test database required');
     vi.stubEnv('APP_RELEASE','import-core-test');vi.stubEnv('PLAYER_IMPORT_WRITE_MODE','source');vi.stubEnv('RANKING_READ_MODE','local');
@@ -42,11 +42,15 @@ describe.skipIf(!url)('Import Core: real HTTP and atomic PostgreSQL commits',()=
     app=await NestFactory.create({module:CoreTestModule,controllers:[ImportCoreController],providers:[{provide:PRISMA,useValue:db}]},{logger:['warn','error'],abortOnError:false});
     app.use(securityMiddleware({identity:(ip:string)=>ip} as AbuseService));
     app.setGlobalPrefix('api/v1');await app.listen(0,'127.0.0.1');
+    // The test co-locates scoring and Core in one event loop; production uses separate processes.
+    // Keep the read connection alive while the synchronous scoring phase prepares the commit.
+    app.getHttpServer().keepAliveTimeout=65_000;
     vi.stubEnv('PLAYER_IMPORT_TRANSPORT','core-rpc');vi.stubEnv('PLAYER_IMPORT_CORE_ORIGIN',await app.getUrl());
     client=new ImportCoreClient();
   });
   afterAll(async()=>{
     client?.onModuleDestroy();await app?.close();await db.queueJob.deleteMany({where:{id:jobId}});
+    await db.upload.deleteMany({where:{player:{uid}}});
     await db.player.deleteMany({where:{uid}});await db.$disconnect();await pool.end();vi.unstubAllEnvs();
   });
   it('stores all gear, progress and publication requirements, then replays a lost acknowledgement without recalculation',async()=>{
@@ -70,6 +74,41 @@ describe.skipIf(!url)('Import Core: real HTTP and atomic PostgreSQL commits',()=
     expect(await client.commit({uid},{state:{player:null},version:null},[],result,unit)).toEqual(result);
     expect((await db.queueJob.findUniqueOrThrow({where:{id:jobId}})).completedUnits).toBe(1);
   },30_000);
+  it('recovers and deduplicates the original build through HTTP without accepting another players card',async()=>{
+    const capture=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../../../packages/contracts/src/__fixtures__/build-capture.json'),'utf8')) as BuildCapture;
+    const snapshot=snapshotFromCapture(capture,catalog).snapshot;
+    const repairRole=String(BigInt('0x'+randomUUID().replaceAll('-','').slice(0,9))),repairUid='13007'+repairRole;
+    snapshot.player.uid=repairUid;snapshot.player.roleId=repairRole;
+    const ids:string[]=[],foreign=await db.player.create({data:{roleId:randomUUID(),nickname:'Foreign card fixture'}});
+    const upload={kind:'build',fileSha256:sha(repairUid),exporterName:'fixture',exporterVersion:'2.3.1',ipHash:sha('requester')};
+    const nextUnit=async()=>{
+      if(ids.length)await db.queueJob.updateMany({where:{id:{in:ids},state:'processing'},data:{state:'complete',finishedAt:new Date()}});
+      const id=randomUUID();ids.push(id);
+      await db.queueJob.create({data:{id,kind:'build-import',state:'processing',ipHash:sha(id),workerId,leaseVersion:1,
+        leaseUntil:new Date(Date.now()+120_000),projectionFingerprint:fingerprint,payload:new Uint8Array([1]),totalUnits:1}});
+      return {lease:{jobId:id,workerId,version:1},key:'profile',inputHash:sha(repairUid),projectionFingerprint:fingerprint} satisfies JobUnit;
+    };
+    try {
+      const service=new PlayerStoreService(new PrismaPlayerStoreRepository(db),null,new PrismaPlayerImportCoordinator(db,{catalog,fingerprint},client));
+      const initial=await service.store({...snapshot,build:undefined},upload,{jobUnit:await nextUnit()});
+      const foreignUpload=await db.upload.create({data:{...upload,playerId:foreign.id,fileSha256:sha('foreign:'+repairUid)}});
+      const foreignBuild=await db.build.create({data:{playerId:foreign.id,uploadId:foreignUpload.id,capturedAt:new Date(snapshot.capturedAt),draft:{fixture:true}}});
+      const invalidUnit=await nextUnit(),read=await client.read({uid:repairUid},upload,invalidUnit);
+      if(!('read' in read))throw Error('Expected a fresh read');
+      await expect(client.commit({uid:repairUid},read.read,[{method:'createUpload',args:[{...upload,playerId:initial.playerId},undefined],expectedId:null}],
+        {playerId:initial.playerId,duplicate:true,gearStored:0,buildId:foreignBuild.id,stale:false},invalidUnit)).rejects.toBeInstanceOf(JobUnitMismatchError);
+      const recovered=await service.store(snapshot,upload,{jobUnit:await nextUnit()});
+      expect(recovered).toMatchObject({duplicate:true});expect(recovered.buildId).toBeTruthy();
+      const repeated=await service.store(snapshot,upload,{jobUnit:await nextUnit()});
+      expect(repeated.buildId).toBe(recovered.buildId);
+      expect(await db.build.count({where:{playerId:initial.playerId}})).toBe(1);
+    } finally {
+      await db.queueJob.deleteMany({where:{id:{in:ids}}});
+      await db.upload.deleteMany({where:{OR:[{playerId:foreign.id},{player:{uid:repairUid}}]}});
+      await db.player.deleteMany({where:{OR:[{id:foreign.id},{uid:repairUid}]}});
+    }
+  },60_000);
+
   it('rereads and replans when a concurrent update changes the source version',async()=>{
     await db.queueJob.update({where:{id:jobId},data:{totalUnits:2}});
     let changed=false,planned=0;

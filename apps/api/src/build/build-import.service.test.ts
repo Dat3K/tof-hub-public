@@ -21,6 +21,17 @@ function seal(value:unknown,format='tof-hub-build-sealed') {
     nonce:nonce.toString('base64url'),ciphertext:ciphertext.toString('base64url'),tag:cipher.getAuthTag().toString('base64url')};
 }
 describe('encrypted card import',()=>{
+  it.each(['global-live','taiwan-live'] as const)('saves an exported %s card while its recording keeps running',async distribution=>{
+    const snapshots:unknown[]=[];
+    const importer=new BuildImportService({store:async(snapshot:unknown)=>{snapshots.push(snapshot);return {};}} as never);
+    const scan={...scanFixture('live'),distribution,status:'capturing' as const,finishedAt:null};
+    const payload={...fixture,capture:{...fixture.capture,exporterVersion:'2.3.1',scan}};
+    const result=await importer.import(seal(payload));
+    expect(result.publication).toEqual({status:'ranked',reason:null,buildSaved:true});
+    expect(snapshots[0]).toMatchObject({build:{draft:{capture:{scan:{status:'capturing',finishedAt:null}}}}});
+    expect(result.data.capture.scan).toEqual(scan);
+    expect(result.source.digest).toBe(createHash('sha256').update(canonicalJson(result.data)).digest('hex'));
+  });
   it('reports view-only unknown clients instead of claiming a ranking write',async()=>{
     const store={store:async()=>{throw new Error('View-only capture must not write');}};
     const importer=new BuildImportService(store as never);
@@ -39,7 +50,7 @@ describe('encrypted card import',()=>{
     expect(snapshots[0]).toMatchObject({player:{uid:'130071214',roleId:'55864639620286'}});
     expect(result.source.digest).toBe(createHash('sha256').update(canonicalJson(result.data)).digest('hex'));
   });
-  it.each(['idle','capturing','interrupted'] as const)('accepts %s gear without creating a verified combat build',async status=>{
+  it.each(['idle','interrupted'] as const)('accepts %s gear without creating a verified combat build',async status=>{
     const snapshots:unknown[]=[];
     const importer=new BuildImportService({store:async(snapshot:unknown)=>{snapshots.push(snapshot);return {};}} as never);
     const payload={...fixture,capture:{...fixture.capture,scan:{...scanFixture('live'),status,finishedAt:null}}};
@@ -138,7 +149,7 @@ describe('encrypted card import',()=>{
     expect(normal).toHaveLength(1);expect(pioneer).toHaveLength(1);
     const current=await stored.import(seal({...build,capture:{...build.capture,exporterVersion:'2.0.0'}}));
     expect(current).not.toHaveProperty('outdatedExporter');
-    expect(normal).toHaveLength(2);expect(normal[1]).not.toHaveProperty('build');
+    expect(normal).toHaveLength(2);expect(normal[1]).toHaveProperty('build');
     await stored.import(seal({...build,capture:{...build.capture,exporterVersion:'2.0.0',scan:{...build.capture.scan!,status:'interrupted',finishedAt:null}}}));
     expect(normal).toHaveLength(3);expect(normal[2]).not.toHaveProperty('build');
   });

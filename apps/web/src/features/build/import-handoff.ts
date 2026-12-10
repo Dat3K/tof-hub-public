@@ -42,7 +42,7 @@ export function publicationNotice(publication:BuildImportResult['publication'],l
   const t=localeText(locale);
   if(publication.status==='ranked')return publication.buildSaved
     ?t(' Gear saved to the ranking. Build card saved.', ' Гир сохранён в рейтинг. Карточка билда сохранена.')
-    :t(' Gear saved to the ranking. The build card was not saved because capture is still running or was interrupted. Stop capture and export again.', ' Гир сохранён в рейтинг. Карточка билда не сохранена: сбор ещё идёт или был прерван. Остановите сбор и экспортируйте файл заново.');
+    :t(' Gear saved to the ranking. This file did not produce a saved build card.', ' Гир сохранён в рейтинг. Карточка билда из этого файла не сохранена.');
   if(publication.status==='pioneer')return t(' Gear saved to the separate Pioneer ranking.', ' Гир сохранён в отдельный рейтинг Pioneer.');
   if(publication.status==='profile-only')return t(' Player data saved. Gear and build card were not saved to the ranking.', ' Данные игрока сохранены. Гир и карточка билда не сохранены в рейтинг.');
   if(publication.reason==='unknown-client')return t(' View only: the game client could not be identified. Gear and build were not saved. Update the capture app and capture again.', ' Только просмотр: не удалось определить игровой клиент. Гир и билд не сохранены. Обновите приложение захвата и снимите данные заново.');

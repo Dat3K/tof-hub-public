@@ -45,9 +45,9 @@ describe('PNG card provenance',()=>{
     for(const locale of ['en','ru'] as const) {
       const draft=restoreDraft(JSON.parse(JSON.stringify(draftFromCapture(value,catalog,mapping,locale,hash,undefined,signed))),catalog)!;
       expect(draft.pet.id).toBe('');expect(draft.captureSource!.unresolved.length).toBeGreaterThan(0);
-      expect(await verify(draft)).toBe(status==='completed'?'verified':'incomplete-capture');
+      expect(await verify(draft)).toBe((status==='completed'||status==='capturing')?'verified':'incomplete-capture');
       expect(await verifyBuildCard(draft,catalog,{publicKeyPem,mapping},'ranking')).toBe('verified');
-      draft.combat.hp+=1;expect(await verify(draft)).toBe(status==='completed'?'edited':'incomplete-capture');
+      draft.combat.hp+=1;expect(await verify(draft)).toBe((status==='completed'||status==='capturing')?'edited':'incomplete-capture');
     }
   });
   it('keeps the Pioneer flag through signed import, localStorage restore and edits',async()=>{

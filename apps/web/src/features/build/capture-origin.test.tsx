@@ -5,8 +5,16 @@ import {CaptureOriginNotice,captureOriginLabel,restrictedCaptureOrigin} from './
 import {scanFixture} from '../../../../../packages/contracts/src/__fixtures__/scan-session';
 import type {BuildDraft} from './types';
 describe('capture origin presentation',()=>{
-  it('allows unfinished gear into Ranking without claiming card verification',()=>{
+  it('does not label a valid active Live snapshot incomplete in either locale',()=>{
     const draft={captureSource:{capture:{capture:{scan:{...scanFixture('live'),status:'capturing',finishedAt:null}}}}} as BuildDraft;
+    expect(restrictedCaptureOrigin(draft)).toBeNull();
+    for(const locale of ['en','ru'] as const) {
+      render(<ToastProvider><CaptureOriginNotice draft={draft} locale={locale}/></ToastProvider>);
+      expect(screen.queryByRole('status')).toBeNull();cleanup();
+    }
+  });
+  it('retains the interruption notice for stopped-without-confirmation recordings',()=>{
+    const draft={captureSource:{capture:{capture:{scan:{...scanFixture('live'),status:'interrupted',finishedAt:null}}}}} as BuildDraft;
     expect(restrictedCaptureOrigin(draft)).toBe('incomplete-capture');
     for(const locale of ['en','ru'] as const) {
       render(<ToastProvider><CaptureOriginNotice draft={draft} locale={locale}/></ToastProvider>);

@@ -16,8 +16,8 @@ const page=JSON.parse(fs.readFileSync(path.join(gameData,'build-page.json'),'utf
 const catalog=buildScoringCatalog(page,JSON.parse(fs.readFileSync(path.join(gameData,'capture-card-map.json'),'utf8')));
 
 class MemoryRepository implements PlayerStoreRepository {
-  players:StoredPlayer[]=[];names:{playerId:string;nickname:string}[]=[];uploads:UploadWrite[]=[];gear:StoredGear[]=[];
-  gearScores=new Map<string,TrackScore[]>();playerScores=new Map<string,{buildId:string|null;scores:TrackScore[]}>();builds:{id:string;playerId:string}[]=[];
+  players:StoredPlayer[]=[];names:{playerId:string;nickname:string}[]=[];uploads:(UploadWrite&{id:string})[]=[];gear:StoredGear[]=[];
+  gearScores=new Map<string,TrackScore[]>();playerScores=new Map<string,{buildId:string|null;scores:TrackScore[]}>();builds:{id:string;playerId:string;uploadId:string|null;capturedAt:Date;isCurrent:boolean}[]=[];
   transaction<T>(work:(repository:PlayerStoreRepository)=>Promise<T>):Promise<T> {return work(this);}
   async findPlayer({uid,roleId}:{uid?:string;roleId?:string}) {return this.players.find(p=>(uid&&p.uid===uid)||(roleId&&p.roleId===roleId))??null;}
   async createPlayer(fields:PlayerFields&{firstSeenAt:Date;lastSeenAt:Date}) {
@@ -27,7 +27,11 @@ class MemoryRepository implements PlayerStoreRepository {
   }
   async updatePlayer(id:string,fields:PlayerFields) {const player=this.players.find(p=>p.id===id)!;Object.assign(player,fields);return player;}
   async touchName(playerId:string,nickname:string) {if(!this.names.some(n=>n.playerId===playerId&&n.nickname===nickname))this.names.push({playerId,nickname});}
-  async createUpload(upload:UploadWrite) {if(this.uploads.some(u=>u.kind===upload.kind&&u.fileSha256===upload.fileSha256))return null;this.uploads.push(upload);return randomUUID();}
+  async createUpload(upload:UploadWrite) {if(this.uploads.some(u=>u.kind===upload.kind&&u.fileSha256===upload.fileSha256))return null;const id=randomUUID();this.uploads.push({...upload,id});return id;}
+  async findUploadBuild(upload:Pick<UploadWrite,'kind'|'fileSha256'>) {
+    const row=this.uploads.find(u=>u.kind===upload.kind&&u.fileSha256===upload.fileSha256);
+    return row?{uploadId:row.id,buildId:this.builds.find(build=>build.uploadId===row.id)?.id??null}:null;
+  }
   async upsertGear(write:GearWrite) {
     const {seenAt,...fields}=write;
     const existing=this.gear.find(g=>g.playerId===write.playerId&&g.fingerprint===write.fingerprint);
@@ -50,11 +54,14 @@ class MemoryRepository implements PlayerStoreRepository {
   }
   async listScoredGearIds(playerId:string) {return [...new Set((this.playerScores.get(playerId)?.scores??[]).flatMap(score=>score.gearIds??[]))];}
   async listCurrentBuildGearIds(playerId:string) {
-    const currentBuildId=[...this.builds].reverse().find(build=>build.playerId===playerId)?.id;
+    const currentBuildId=[...this.builds].reverse().find(build=>build.playerId===playerId&&build.isCurrent)?.id;
     return this.buildGear.filter(row=>row.buildId===currentBuildId).map(row=>row.gearId).filter(id=>this.gear.some(g=>g.id===id&&g.playerId===playerId));
   }
   async deleteGear(ids:string[]) {this.gear=this.gear.filter(g=>!ids.includes(g.id));}
-  async createBuild(build:{playerId:string;gear:{gearId:string}[]}) {const id=randomUUID();this.builds.push({id,playerId:build.playerId});this.buildGear.push(...build.gear.map(g=>({buildId:id,gearId:g.gearId})));return id;}
+  async createBuild(build:{playerId:string;uploadId:string|null;capturedAt:Date;gear:{gearId:string}[]}) {
+    const isCurrent=!this.builds.some(row=>row.playerId===build.playerId&&row.isCurrent&&row.capturedAt>build.capturedAt);
+    if(isCurrent)for(const row of this.builds)if(row.playerId===build.playerId)row.isCurrent=false;
+    const id=randomUUID();this.builds.push({id,playerId:build.playerId,uploadId:build.uploadId,capturedAt:build.capturedAt,isCurrent});this.buildGear.push(...build.gear.map(g=>({buildId:id,gearId:g.gearId})));return id;}
   async savePlayerScores(playerId:string,_region:string|null,buildId:string|null,scores:TrackScore[]) {
     const previous=this.playerScores.get(playerId);this.playerScores.set(playerId,{buildId:buildId??previous?.buildId??null,scores});
   }
@@ -70,6 +77,31 @@ const full={source:'self',capturedAt:'2026-10-06T10:00:00.000Z',
   gear:demoGear,build:{draft:{note:'card'},combatScore:311318,element:'Frost',role:'dps'}};
 
 describe('PlayerStoreService',()=>{
+  it('recovers a missing card from an already accepted own file exactly once',async()=>{
+    const repository=new MemoryRepository(),service=new PlayerStoreService(repository,null);
+    const upload={kind:'build',fileSha256:'c'.repeat(64),exporterName:'test',exporterVersion:'2.3.1',ipHash:'h'};
+    await service.store({...full,build:undefined},upload);
+    expect(repository.builds).toHaveLength(0);
+    const recovered=await service.store(full,upload);
+    expect(recovered.duplicate).toBe(true);expect(recovered.buildId).toBeTruthy();
+    expect(repository.builds).toHaveLength(1);expect(repository.builds[0].uploadId).toBe(repository.uploads[0].id);
+    const repeated=await service.store(full,upload);
+    expect(repeated.buildId).toBe(recovered.buildId);expect(repository.builds).toHaveLength(1);expect(repository.uploads).toHaveLength(1);
+  });
+  it('retains an older recovered card without replacing newer player, equipment or current card',async()=>{
+    const repository=new MemoryRepository(),service=new PlayerStoreService(repository,null);
+    const upload={kind:'build',fileSha256:'d'.repeat(64),exporterName:'test',exporterVersion:'2.3.1',ipHash:'h'};
+    await service.store({...full,build:undefined},upload);
+    const newer=await service.store({...full,capturedAt:'2026-10-07T10:00:00Z',player:{...full.player,nickname:'Newer'}},
+      {...upload,fileSha256:'e'.repeat(64)});
+    const equipped=repository.gear.filter(row=>row.equipped).map(row=>row.id);
+    const recovered=await service.store(full,upload);
+    expect(recovered.stale).toBe(true);expect(recovered.buildId).toBeTruthy();
+    expect(repository.builds.find(row=>row.id===recovered.buildId)?.isCurrent).toBe(false);
+    expect(repository.builds.find(row=>row.id===newer.buildId)?.isCurrent).toBe(true);
+    expect(repository.players[0].nickname).toBe('Newer');
+    expect(repository.gear.filter(row=>row.equipped).map(row=>row.id)).toEqual(equipped);
+  });
   it('reuses the same player for padded legacy and current UIDs even when the later file has no RoleID',async()=>{
     const repository=new MemoryRepository(),service=new PlayerStoreService(repository,null);
     const old={source:'inspect',capturedAt:'2026-10-10T00:00:00Z',player:{uid:'1300701214',roleId:'55864639620286',nickname:'stalkill'}};
@@ -91,7 +123,8 @@ describe('PlayerStoreService',()=>{
     const own={...full,capturedAt:'2026-10-18T10:00:00Z',backpack:[better]};
     const upload={kind:'build',fileSha256:'e'.repeat(64),exporterName:'test',exporterVersion:'1',ipHash:'h'};
     const first=await service.store(own,upload);
-    expect(first).toMatchObject({stale:true,backpackStored:1,buildId:null});
+    expect(first).toMatchObject({stale:true,backpackStored:1});
+    expect(first.buildId).toBeTruthy();
     expect(player.selfCaptureAt).toEqual(new Date(own.capturedAt));
     expect(player.lastSeenAt).toEqual(new Date('2026-10-24T10:00:00Z'));
     expect(repository.gear.filter(item=>item.equipped).map(item=>item.id)).toEqual(equipped);

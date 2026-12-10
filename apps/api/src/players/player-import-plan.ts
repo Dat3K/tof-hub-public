@@ -18,9 +18,10 @@ export interface PlayerImportState {
   gear:StoredGear[];
   gearScores:{gearId:string;track:string;score:number}[];
   currentBuildGearIds:string[];
+  currentBuildAt?:Date|null;
   scoredGearIds:string[];
   /** Only the upload being considered, not the player's full upload history. */
-  upload:Pick<UploadWrite,'kind'|'fileSha256'>|null;
+  upload:(Pick<UploadWrite,'kind'|'fileSha256'>&{id:string;buildId:string|null})|null;
 }
 
 /** No database, clock or random source: the caller supplies a consistent state and ID allocator. */
@@ -65,8 +66,12 @@ export class PlayerImportPlan implements PlayerStoreRepository {
     this.player(upload.playerId);
     const duplicate=this.state.upload?.kind===upload.kind&&this.state.upload.fileSha256===upload.fileSha256;
     const id=duplicate?null:this.allocateId();
-    this.state.upload={kind:upload.kind,fileSha256:upload.fileSha256};
+    if(id)this.state.upload={kind:upload.kind,fileSha256:upload.fileSha256,id,buildId:null};
     this.record('createUpload',[upload,id?{id}:undefined],id);return id;
+  }
+  async findUploadBuild(upload:Pick<UploadWrite,'kind'|'fileSha256'>) {
+    const row=this.state.upload;
+    return row&&row.kind===upload.kind&&row.fileSha256===upload.fileSha256?{uploadId:row.id,buildId:row.buildId}:null;
   }
   async upsertGear(write:Parameters<PlayerStoreRepository['upsertGear']>[0],uploadId:string|null) {
     this.player(write.playerId);
@@ -115,7 +120,11 @@ export class PlayerImportPlan implements PlayerStoreRepository {
   async deleteGear(ids:string[]) {ids.forEach(id=>this.piece(id));this.removeGear(ids);this.record('deleteGear',[ids]);}
   async createBuild(build:Parameters<PlayerStoreRepository['createBuild']>[0]) {
     this.player(build.playerId);build.gear.forEach(row=>this.piece(row.gearId));
-    const id=this.allocateId();this.state.currentBuildGearIds=build.gear.map(row=>row.gearId);
+    const id=this.allocateId();
+    if(!this.state.currentBuildAt||build.capturedAt>=this.state.currentBuildAt){
+      this.state.currentBuildGearIds=build.gear.map(row=>row.gearId);this.state.currentBuildAt=build.capturedAt;
+    }
+    if(this.state.upload?.id===build.uploadId)this.state.upload.buildId=id;
     this.record('createBuild',[build,{id}],id);return id;
   }
   async savePlayerScores(playerId:string,region:string|null,buildId:string|null,scores:TrackScore[]) {

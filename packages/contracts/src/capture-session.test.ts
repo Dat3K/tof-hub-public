@@ -29,7 +29,7 @@ describe('scan provenance and publication',()=>{
     for(const status of ['completed','capturing','interrupted'] as const) {
       const scan={...scanFixture('live'),status,finishedAt:status==='completed'?scanFixture('live').finishedAt:null};
       
-      expect(canSaveBuildCapture(scan)).toBe(status==='completed');
+      expect(canSaveBuildCapture(scan)).toBe(status==='completed'||status==='capturing');
       expect(canPublishGearCapture(scan)).toBe(true);
       expect(canPublishCapture(scan)).toBe(status==='completed'||status==='capturing');
     }

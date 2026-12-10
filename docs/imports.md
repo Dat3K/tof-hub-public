@@ -185,3 +185,7 @@ Follow its printed ID with `--kind players --job <JOB_ID>` from the same client
 address instead of resubmitting the file. The CLI saves private delivery before
 acknowledging it. A retained failed job requires operator diagnosis; repeated
 polling does not bypass its recovery/version checks.
+
+### Build snapshots during recording
+
+Active Live exports can save their build card while recording continues. Reimporting an accepted file recovers a missing card exactly once, using the same upload. Older cards keep their capture date without replacing newer player/equipment state or a newer current card. No capture-app update or database migration is needed for this server correction. Test, unknown, idle and interrupted scans keep their separate restrictions.

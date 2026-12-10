@@ -39,6 +39,8 @@ export interface PlayerStoreRepository {
   touchName(playerId:string,nickname:string,seenAt:Date):Promise<void>;
   /** Null when the same file was already accepted (unique kind + SHA-256). */
   createUpload(upload:UploadWrite,creation?:PlannedIdentity):Promise<string|null>;
+  /** A repeated own file can fill its missing card without duplicating an existing one. */
+  findUploadBuild(upload:Pick<UploadWrite,'kind'|'fileSha256'>):Promise<{uploadId:string;buildId:string|null}|null>;
   upsertGear(gear:GearWrite,uploadId:string|null,creation?:PlannedIdentity):Promise<StoredGear>;
   /** Unequip the player's other pieces in these slots. */
   replaceEquipped(playerId:string,slots:string[],equippedIds:string[]):Promise<void>;

@@ -188,9 +188,13 @@ export class PlayerStoreService {
       for(const winner of champions){const index=snapshot.backpack.indexOf(winner as PlayerSnapshotGear);if(index>=0)retained.add(index);}
       for(const index of retained){await write(snapshot.backpack[index]!,false);backpackStored++;}
       }
-      const buildId=snapshot.build&&!stale&&!duplicate?await repository.createBuild({playerId:player.id,uploadId,capturedAt:seenAt,combatScore:snapshot.build.combatScore,
-        element:snapshot.build.element,role:snapshot.build.role,draft:snapshot.build.draft,gear:stored.map(gear=>({slot:gear.slot,gearId:gear.id}))}):null;
-      if(this.catalog&&stored.length+backpackStored)await this.savePlayerScores(repository,player,buildId);
+      const previousBuild=duplicate&&snapshot.build&&upload?await repository.findUploadBuild(upload):null;
+      if(duplicate&&snapshot.build&&!previousBuild)throw new Error('Duplicate upload is missing from the import state');
+      const buildId=snapshot.build?previousBuild?.buildId??await repository.createBuild({playerId:player.id,uploadId:uploadId??previousBuild?.uploadId??null,
+        capturedAt:seenAt,combatScore:snapshot.build.combatScore,element:snapshot.build.element,role:snapshot.build.role,draft:snapshot.build.draft,
+        gear:stored.map(gear=>({slot:gear.slot,gearId:gear.id}))}):null;
+      // Historical card recovery must not attribute a newer gear ranking to that older snapshot.
+      if(this.catalog&&stored.length+backpackStored)await this.savePlayerScores(repository,player,stale?null:buildId);
       if(this.catalog&&stored.length+backpackStored)await this.pruneGear(repository,player.id);
       return {playerId:player.id,duplicate,gearStored:stored.length,backpackStored,buildId,stale};
     };

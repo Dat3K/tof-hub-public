@@ -49,8 +49,8 @@ const version=z.object({playerId:id,epoch:id,sourceRevision:integer,projectionRe
 export const ImportFenceSchema=z.object({state:z.object({player:z.object({id}).strict().nullable()}).strict(),version:version.nullable()}).strict()
   .refine(value=>(value.state.player?.id??null)===(value.version?.playerId??null),'Player and version must identify the same snapshot');
 export const ImportReadSchema=z.object({state:z.object({player:z.object({id,...playerFields}).nullable(),gear:z.array(gear).max(8192),
-  gearScores:z.array(z.object({gearId:id,track:z.string(),score:finite})).max(65536),currentBuildGearIds:z.array(id).max(8192),
-  scoredGearIds:z.array(id).max(8192),upload:z.object({kind:z.string(),fileSha256:hash}).nullable()}).strict(),version:version.nullable()}).strict()
+  gearScores:z.array(z.object({gearId:id,track:z.string(),score:finite})).max(65536),currentBuildGearIds:z.array(id).max(8192),currentBuildAt:date.nullable().optional(),
+  scoredGearIds:z.array(id).max(8192),upload:z.object({kind:z.string(),fileSha256:hash,id,buildId:id.nullable()}).nullable()}).strict(),version:version.nullable()}).strict()
   .refine(value=>(value.state.player?.id??null)===(value.version?.playerId??null),'Player and version must identify the same snapshot');
 export const ImportResultSchema=z.object({playerId:id,duplicate:z.boolean(),gearStored:z.number().int().min(0).max(8192),
   backpackStored:z.number().int().min(0).max(8192).optional(),buildId:id.nullable(),stale:z.boolean()}).strict();

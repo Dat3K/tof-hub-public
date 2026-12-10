@@ -76,10 +76,11 @@ export function canPublishGearCapture(scan:CaptureSession|undefined):boolean {
   scan=resolveCaptureScan(scan);
   return !scan||(scan.environment==='live'&&scan.environmentSource!=='unknown'&&!isBlockedCaptureClient(scan));
 }
-/** A complete card needs a completed recording; gear ingestion has its own independent policy. */
+/** Exported cards are snapshots: an active Live recording need not stop to save its current card. */
 export function canSaveBuildCapture(scan:CaptureSession|undefined):boolean {
   scan=resolveCaptureScan(scan);
-  return !scan||(scan.environment==='live'&&scan.environmentSource!=='unknown'&&scan.status==='completed');
+  return !scan||(scan.environment==='live'&&scan.environmentSource!=='unknown'&&!isBlockedCaptureClient(scan)
+    &&(scan.status==='completed'||scan.status==='capturing'));
 }
 export function isBlockedCaptureClient(scan:CaptureSession|undefined):boolean {
   return scan?.distribution==='taiwan-dev'||scan?.distribution==='korea-dev';

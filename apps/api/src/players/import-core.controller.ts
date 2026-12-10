@@ -83,6 +83,17 @@ export async function validateImportPlanOwnership(tx:Prisma.TransactionClient,re
   const fail=()=>{throw new JobUnitMismatchError();};
   if(!owner||created.length>(request.read.state.player?0:1)||request.result.playerId!==owner)fail();
   const pieces=new Set<string>(),newPieces=new Set<string>(),uploads=new Set<string>(),builds=new Set<string>();
+  // Repaired snapshots keep the original upload. Resolve only deduplicated file
+  // references explicitly present in this plan, and bind every one to its owner.
+  for(const action of request.actions)if(action.method==='createUpload'&&!action.args[1]?.id) {
+    const row=await tx.upload.findUnique({where:{kind_fileSha256:{kind:action.args[0].kind,fileSha256:action.args[0].fileSha256}},select:{id:true,playerId:true}});
+    if(!row||row.playerId!==owner)fail();else uploads.add(row.id);
+  }
+  const existingBuildIds=[...new Set([request.result.buildId,...request.actions.flatMap(action=>action.method==='savePlayerScores'?[action.args[2]]:[])])]
+    .filter((id):id is string=>!!id);
+  if(existingBuildIds.length)for(const row of await tx.build.findMany({where:{id:{in:existingBuildIds}},select:{id:true,playerId:true,uploadId:true}})) {
+    if(row.playerId!==owner||!row.uploadId||!uploads.has(row.uploadId))fail();else builds.add(row.id);
+  }
   const player=(value:string)=>{if(value!==owner)fail();};
   const upload=(value:string|null)=>{if(value&&!uploads.has(value))fail();};
   for(const action of request.actions) {

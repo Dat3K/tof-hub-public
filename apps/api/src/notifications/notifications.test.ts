@@ -18,7 +18,7 @@ it('distinguishes completed view-only files from persisted ranking gear',()=>{
   expect(view).toContain('Equipped gear: 12');expect(view).toContain('Backpack gear: 679');
   expect(view).not.toContain('authenticity');
   const ranked=importFileNotificationText(queued,'a'.repeat(64),[{...job,result:{gear:12,publication:{status:'ranked',reason:null,buildSaved:false}}}]);
-  expect(ranked).toContain('Status: Gear saved to ranking');expect(ranked).toContain('Build card: Not saved');
+  expect(ranked).toContain('Status: Gear saved to ranking');expect(ranked).toContain('Build card: Not saved from this file');expect(ranked).not.toContain('Stop capture');
 });
 const feedback: NotificationEvent = { id, environment: 'normal', category: 'feedback', type: 'feedback.submitted',
   at: queued.at, feedback: { id, ratings: { ...emptyFeedbackRatings(), visual: 0, aiTrace: 10 },

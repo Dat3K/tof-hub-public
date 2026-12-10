@@ -67,6 +67,24 @@ describe.skipIf(!url)('Import planning against authoritative PostgreSQL',()=>{
     };
   }
 
+  it('recovers a duplicate missing card identically through direct and planned PostgreSQL writes',async()=>{
+    const fresh={...sample,source:'self' as const,capturedAt:'2026-11-18T00:00:00Z',player:{...sample.player,uid,roleId:role}};
+    const upload={kind:'build',fileSha256:sha(fixture+'missing-card'),exporterName:'fixture',exporterVersion:'2.3.1',ipHash:'fixture'};
+    for(const planned of [false,true]) {
+      const service=new PlayerStoreService(repository,null,planned?coordinator:undefined);
+      const initial=await service.store({...fresh,build:undefined},upload);players.add(initial.playerId);
+      await service.store({...fresh,source:'inspect',capturedAt:'2026-11-19T00:00:00Z',build:undefined});
+      const recovered=await service.store(fresh,upload);
+      expect(recovered).toMatchObject({duplicate:true,stale:true});expect(recovered.buildId).toBeTruthy();
+      const card=await prisma.build.findUniqueOrThrow({where:{id:recovered.buildId!},include:{upload:true}});
+      expect(card.upload?.fileSha256).toBe(upload.fileSha256);expect(card.capturedAt).toEqual(new Date(fresh.capturedAt));
+      expect(card.draft).toEqual(fresh.build!.draft);
+      const repeated=await service.store(fresh,upload);expect(repeated.buildId).toBe(recovered.buildId);
+      expect(await prisma.build.count({where:{playerId:initial.playerId}})).toBe(1);
+      await prisma.upload.deleteMany({where:{playerId:initial.playerId}});await prisma.player.delete({where:{id:initial.playerId}});
+    }
+  },30_000);
+
   it('matches the legacy writer for fresh, stale, own-backpack, duplicate and profile-only sequences',async()=>{
     const fresh={...sample,source:'self' as const,capturedAt:'2026-11-20T00:00:00Z',player:{...sample.player,uid,roleId:role}};
     const piece=fresh.gear![0]!;

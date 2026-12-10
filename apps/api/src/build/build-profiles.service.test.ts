@@ -78,7 +78,7 @@ describe('build profiles',()=>{
       process.env.WISH_IMPORT_PRIVATE_KEY_PEM=pair.privateKey.export({type:'pkcs8',format:'pem'}).toString();
       const service=new BuildProfilesService({enqueue:async()=>{queueCalls++;}} as never,
         {buildProfile:{findUnique:async()=>{databaseCalls++;},upsert:async()=>{databaseCalls++;}}} as never);
-      for(const scan of [scanFixture('test'),scanFixture('unknown'),...(['idle','capturing','interrupted'] as const).map(status=>({...scanFixture('live'),status,finishedAt:null}))]) {
+      for(const scan of [scanFixture('test'),scanFixture('unknown'),...(['idle','interrupted'] as const).map(status=>({...scanFixture('live'),status,finishedAt:null}))]) {
         const capture=BuildCaptureSchema.parse({...captureFixture,schemaVersion:3,capture:{...captureFixture.capture,scan}});
         const digest=createHash('sha256').update(JSON.stringify(capture)).digest('hex');
         const signature=sign('sha256',Buffer.from(`tof-hub-build-capture:1:${digest}`),{key:pair.privateKey,padding:constants.RSA_PKCS1_PSS_PADDING,saltLength:32}).toString('base64url');
