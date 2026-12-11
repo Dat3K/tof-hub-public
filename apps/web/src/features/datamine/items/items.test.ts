@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {ItemsTradeCells} from './items-trade-cell';
 import {
   BASELINE_GACHA_ITEMS,
   BASELINE_MMO_ITEMS,
@@ -15,11 +18,12 @@ import {
   sortItemRows,
 } from './items-domain';
 import { ITEMS_COPY } from './items-copy';
+import { resolveItemsFilter } from './items-types';
 import { mergeTradeStationItems } from '../../../../../../scripts/normalize-game-data/adapters/items';
 import { buildRow } from '../../../../../../scripts/game-processors/processors/build-trade-station';
 
 describe('Items Datamine Feature', () => {
-  it('joins by item ID and keeps unlistable and unknown MMO items distinct', () => {
+  it('joins by item ID and keeps non-listable and unknown MMO items distinct', () => {
     const item = {name: 'Trade name', icon: '', quality: ''};
     const fixture = (id: string, canList: boolean) => buildRow(id, {
       TradeBasePrice: {Amount: 10}, PutAwardRange: {X: 0.5, Y: 2}, bCanList: canList,
@@ -37,6 +41,7 @@ describe('Items Datamine Feature', () => {
       name: 'Localized item', trade: {basePrice: 10, minPrice: 5, maxPrice: 20, canList: true},
     });
     expect(rows.find(row => row.id === 'EXACT')?.trade).toBeUndefined();
+    expect(filterItemRows(rows, 'all', '').map(row => row.id)).toEqual(['exact', 'EXACT', 'trade-only']);
     expect(filterItemRows(rows, 'tradeable', '').map(row => row.id)).toEqual(['exact']);
     expect(filterItemRows(rows, 'unlistable', '').map(row => row.id)).toEqual(['trade-only']);
     expect(rows.find(row => row.id === 'trade-only')?.num).toBe('11');
@@ -58,7 +63,7 @@ describe('Items Datamine Feature', () => {
       {id: 'supply', name: 'Supply', types: [{index: 0, name: 'Materials'}, {index: 3, name: '#3'}]},
       {id: 'rare', name: 'rare', types: [{index: 0, name: '#0'}, {index: 2, name: '#2'}]},
     ]);
-    expect(filterItemRows(rows, 'tradeable', '', undefined, {section: 'supply', type: 0}).map(item => item.id)).toEqual(['a']);
+    expect(filterItemRows(rows, 'all', '', undefined, {section: 'supply', type: 0}).map(item => item.id)).toEqual(['a']);
   });
 
   describe('Baseline Items Integrity', () => {
@@ -145,6 +150,38 @@ describe('Items Datamine Feature', () => {
       renamedOnly.forEach((item) => {
         expect(item.rename.trim().length).toBeGreaterThan(0);
       });
+    });
+
+    it('defaults to all items while retaining explicit MMO trade filters', () => {
+      expect(resolveItemsFilter('mmo', 'unlistable')).toBe('unlistable');
+      expect(resolveItemsFilter('mmo', 'tradeable')).toBe('tradeable');
+      expect(resolveItemsFilter('mmo', 'renamed')).toBe('renamed');
+      expect(resolveItemsFilter('mmo')).toBe('all');
+      expect(resolveItemsFilter('gacha', 'tradeable')).toBe('all');
+      expect(resolveItemsFilter('gacha', 'unlistable')).toBe('all');
+    });
+
+    it('keeps old trade shard markers until catalogs are regenerated, with explicit new flags taking precedence', () => {
+      const rows = normalizeItemRows({
+        '1': {id: 'old-fragment', trade: {shard: true}},
+        '2': {id: 'new-fragment', shard: true},
+        '3': {id: 'reclassified', shard: false, trade: {shard: true}},
+        '4': {id: 'ordinary'},
+      });
+      expect(rows.filter(row => row.shard).map(row => row.id)).toEqual(['old-fragment', 'new-fragment']);
+    });
+
+    it('shows listing restrictions as visible localized text rather than a hover-only price range', () => {
+      const trade = {...buildRow('fixture', {
+        TradeBasePrice: {Amount: 10}, PutAwardRange: {X: 0.5, Y: 2}, bCanList: false,
+      }, {name: 'Fixture', icon: '', quality: ''}), currency: {code: 'fixture', name: 'Fixture'}};
+      for (const [locale, text] of [['en', 'Cannot be listed'], ['ru', 'Нельзя выставить']] as const) {
+        const html = renderToStaticMarkup(createElement(ItemsTradeCells, {
+          trade, locale, format: new Intl.NumberFormat('en'), percentFormat: new Intl.NumberFormat('en', {style: 'percent'}),
+        }));
+        expect(html).toContain(`>${text}</span>`);
+        expect(html).not.toContain('5–20');
+      }
     });
 
     it('filters by search query across ID, name, and original', () => {

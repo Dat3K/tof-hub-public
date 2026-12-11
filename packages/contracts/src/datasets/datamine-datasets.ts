@@ -206,6 +206,7 @@ export const DatamineItemRawSchema = z.object({
   icon: z.string(),
   description_en: z.string().optional(),
   description_ru: z.string().optional(),
+  shard: z.boolean().optional(),
   trade: ItemTradeDataSchema.optional(),
 }).passthrough();
 

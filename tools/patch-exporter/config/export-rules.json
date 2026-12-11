@@ -1425,6 +1425,12 @@
     },
     {
       "category": "textures",
+      "pattern": "Hotta/Content/Resources/UI/bag/[^/]+\\.uasset:png",
+      "type": "png",
+      "required": false
+    },
+    {
+      "category": "textures",
       "pattern": "Hotta/Content/Resources/UI/blood/[^/]+\\.uasset:png",
       "type": "png",
       "required": false

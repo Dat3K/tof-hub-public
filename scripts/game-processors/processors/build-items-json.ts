@@ -33,6 +33,9 @@ function readJsonFile(filePath) {
 
 import { createLocalizationResolver, cleanHtmlTags } from './localization-resolver';
 
+/** The client types every shard as `ITEM_TYPE_*_FRAGMENT`; the item slot overlays the FragmentImage badge. */
+const FRAGMENT_ITEM_TYPE = /^ITEM_TYPE_(?:[A-Z0-9]+_)*FRAGMENT$/;
+
 function flattenLoc(locJson) {
   const map: Record<string, any> = {};
   if (!locJson || typeof locJson !== "object") return map;
@@ -368,6 +371,7 @@ function buildItemConfigsLookup(rawDir, copier, enGame, ruGame, locResolver) {
     for (const [itemId, row] of Object.entries(rows)) {
       const id = itemId.trim();
       if (!id) continue;
+      const shard = FRAGMENT_ITEM_TYPE.test(String(row.ItemType || ""));
 
       const isExisting = lookup.has(id);
       if (isExisting) {
@@ -498,6 +502,7 @@ function buildItemConfigsLookup(rawDir, copier, enGame, ruGame, locResolver) {
             rawName: existing.rawName || rawName || "",
             name_en: existing.name_en || name_en || "",
             name_ru: existing.name_ru || name_ru || "",
+            shard: shard || Boolean(existing.shard),
             mode_scope: existing.mode_scope || scope
           });
         } else {
@@ -509,6 +514,7 @@ function buildItemConfigsLookup(rawDir, copier, enGame, ruGame, locResolver) {
             rawName: rawName || "",
             name_en: name_en || "",
             name_ru: name_ru || "",
+            shard,
             mode_scope: scope
           });
         }
@@ -522,6 +528,7 @@ function buildItemConfigsLookup(rawDir, copier, enGame, ruGame, locResolver) {
           rawName: rawName || existing?.rawName || "",
           name_en: name_en || existing?.name_en || "",
           name_ru: name_ru || existing?.name_ru || "",
+          shard: shard || Boolean(existing?.shard),
           mode_scope: "general"
         });
       }
@@ -642,6 +649,7 @@ function processGachaItems(rawDir, targetFile, projectRoot, fallbackTargetFile, 
         rename,
         ...(quality ? { quality } : (config?.quality ? { quality: config.quality } : {})),
         ...(config?.icon ? { icon: config.icon } : {}),
+        ...(config?.shard ? { shard: true } : {}),
         ...(config?.description_en ? { description_en: config.description_en } : {}),
         ...(config?.description_ru ? { description_ru: config.description_ru } : {})
       });
@@ -704,6 +712,7 @@ function processGachaItems(rawDir, targetFile, projectRoot, fallbackTargetFile, 
           rename: renameMap.get(item.id) || "",
           ...(config?.quality ? { quality: config.quality } : {}),
           ...(config?.icon ? { icon: config.icon } : {}),
+          ...(config?.shard ? { shard: true } : {}),
           ...(config?.description_en ? { description_en: config.description_en } : {}),
           ...(config?.description_ru ? { description_ru: config.description_ru } : {})
         });
@@ -724,6 +733,7 @@ function processGachaItems(rawDir, targetFile, projectRoot, fallbackTargetFile, 
       name: row.name || "",
       original: row.original || "",
       rename: row.rename || "",
+      ...(row.shard ? { shard: true } : {}),
       ...(row.quality ? { quality: row.quality } : {}),
       ...(row.icon ? { icon: row.icon } : {}),
       ...(row.description_en ? { description_en: row.description_en } : {}),
@@ -945,6 +955,7 @@ function processMmoItems(rawDir, targetFile, projectRoot, fallbackTargetFile, it
           rename: renameMap.get(id) || "",
           ...(config?.quality ? { quality: config.quality } : {}),
           ...(config?.icon ? { icon: config.icon } : {}),
+          ...(config?.shard ? { shard: true } : {}),
           ...(config?.description_en ? { description_en: config.description_en } : (table[`${id}_des`] ? { description_en: table[`${id}_des`] } : {})),
           ...(config?.description_ru ? { description_ru: config.description_ru } : {})
         });
@@ -972,6 +983,7 @@ function processMmoItems(rawDir, targetFile, projectRoot, fallbackTargetFile, it
       rename: renameMap.get(cleanId) || "",
       ...(config?.quality ? { quality: config.quality } : {}),
       ...(config?.icon ? { icon: config.icon } : {}),
+      ...(config?.shard ? { shard: true } : {}),
       ...(config?.description_en ? { description_en: config.description_en } : {}),
       ...(config?.description_ru ? { description_ru: config.description_ru } : {})
     });
@@ -1104,6 +1116,7 @@ function processMmoItems(rawDir, targetFile, projectRoot, fallbackTargetFile, it
       name: row.name || "",
       original: row.original || "",
       rename: row.rename || "",
+      ...(row.shard ? { shard: true } : {}),
       ...(row.quality ? { quality: row.quality } : {}),
       ...(row.icon ? { icon: row.icon } : {}),
       ...(row.description_en ? { description_en: row.description_en } : {}),

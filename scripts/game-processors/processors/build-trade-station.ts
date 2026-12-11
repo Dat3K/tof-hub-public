@@ -113,6 +113,7 @@ export interface ItemIdentity {
   name: string | null;
   icon: string;
   quality: string;
+  /** Client `ItemType` classification; a non-fragment id with a `frag_` prefix keeps no parent link. */
   shard?: boolean;
 }
 

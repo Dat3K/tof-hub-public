@@ -37,17 +37,13 @@ export function ItemsTradeCells({trade, locale, format, percentFormat}: {
         </span>
       </td>
       <td className={styles.tradeRange} title={source}>
-        {trade.canList ? (
-          <>
-            <span className={styles.tradeMobileLabel}>{translateUiText('Listing band', locale)}</span>
-            <span className={styles.tradeAmount}>{format.format(trade.minPrice)}–{format.format(trade.maxPrice)} {currency}</span>
-            <span className={styles.tradeRatios}>
-              {percentFormat.format(trade.minRatio - 1)} / {percentFormat.format(trade.maxRatio - 1)}
-            </span>
-          </>
-        ) : (
-          <span className={styles.tradeUnavailable} role="img" aria-label={unavailable} title={unavailable}>×</span>
-        )}
+        {trade.canList ? <>
+          <span className={styles.tradeMobileLabel}>{translateUiText('Listing band', locale)}</span>
+          <span className={styles.tradeAmount}>{format.format(trade.minPrice)}–{format.format(trade.maxPrice)} {currency}</span>
+          <span className={styles.tradeRatios}>
+            {percentFormat.format(trade.minRatio - 1)} / {percentFormat.format(trade.maxRatio - 1)}
+          </span>
+        </> : <span className={styles.tradeUnavailable}>{unavailable}</span>}
       </td>
     </>
   );
