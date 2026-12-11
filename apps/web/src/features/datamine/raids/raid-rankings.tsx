@@ -244,8 +244,8 @@ export function RaidRankingPanel({data, error, raidId, initial = {}}: {data: Rai
         options={[
           {value: 'time', label: t('Time: Low → High', 'Время: меньше → больше')},
           {value: 'time-desc', label: t('Time: High → Low', 'Время: больше → меньше')},
-          {value: 'date', label: t('Log date: Newest first', 'Дата результата: сначала свежие')},
-          {value: 'date-asc', label: t('Log date: Oldest first', 'Дата результата: сначала старые')},
+          {value: 'date', label: t('Log date: New → Old', 'Дата результата: Новые → Старые')},
+          {value: 'date-asc', label: t('Log date: Old → New', 'Дата результата: Старые → Новые')},
         ].flatMap(option => (region === 'all' ? ['global'] : ['region', 'global']).map(scope => ({
           value: `${option.value}:${scope}`, label: option.label + (region === 'all' ? '' : ` · ${scope === 'global' ? t('Overall places', 'Общие места') : t('Regional places', 'Места в регионе')}`),
           dividerBefore: option.value === 'date' && scope === (region === 'all' ? 'global' : 'region'),

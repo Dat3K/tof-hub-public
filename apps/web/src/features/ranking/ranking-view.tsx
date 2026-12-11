@@ -1106,8 +1106,8 @@ export function RankingView({catalog,initial,initialSearch='',initialCompare}:{c
               ...(query.board==='gear'?[{value:'aug',label:copy.t('Augmentations: High → Low','Аугментации: по убыванию')},{value:'aug-asc',label:copy.t('Augmentations: Low → High','Аугментации: по возрастанию')}]:[]),
               {value:'name-asc',label:copy.t('Nickname: A → Z','Ник: А → Я')},
               {value:'name-desc',label:copy.t('Nickname: Z → A','Ник: Я → А')},
-              {value:'updated',label:copy.t('Updated: Newest first','Обновление: сначала свежие')},
-              {value:'updated-asc',label:copy.t('Updated: Oldest first','Обновление: сначала старые')},
+              {value:'updated',label:copy.t('Updated: New → Old','Обновление: Новые → Старые')},
+              {value:'updated-asc',label:copy.t('Updated: Old → New','Обновление: Старые → Новые')},
             ].flatMap((option,index)=>(query.region?['region','global']:['region']).map((places,placeIndex)=>({value:`${option.value}:${places}`,label:option.label+(query.region?` · ${places==='global'?copy.globalPlaces:copy.regionalPlaces}`:''),dividerBefore:index>0&&placeIndex===0&&['cs','aug','name-asc','updated'].includes(option.value)})))}/>
 
         </div>}
