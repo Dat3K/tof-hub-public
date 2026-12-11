@@ -34,7 +34,7 @@ export default async function ItemsPage({
       tradeRules={tradeRules}
       initialLocale={locale}
       initialMode={mode}
-      initialFilter={resolveItemsFilter(filterRaw)}
+      initialFilter={resolveItemsFilter(mode, filterRaw)}
       initialTradeFilter={resolveItemsTradeFilter(mode, first(params.section), first(params.type))}
       initialSearch={typeof searchRaw === 'string' ? searchRaw : null}
     />

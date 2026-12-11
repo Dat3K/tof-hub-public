@@ -550,6 +550,12 @@ button.iconFrame:hover {
   text-align: center;
 }
 
+.tradeUnavailable {
+  color: var(--dm-danger-soft, #dda0a5);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .tradeAmount {
   display: flex;
   align-items: center;

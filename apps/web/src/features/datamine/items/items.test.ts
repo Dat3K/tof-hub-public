@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {ItemsTradeCells} from './items-trade-cell';
 import {
   BASELINE_GACHA_ITEMS,
   BASELINE_MMO_ITEMS,
@@ -39,6 +42,8 @@ describe('Items Datamine Feature', () => {
     });
     expect(rows.find(row => row.id === 'EXACT')?.trade).toBeUndefined();
     expect(filterItemRows(rows, 'all', '').map(row => row.id)).toEqual(['exact', 'EXACT', 'trade-only']);
+    expect(filterItemRows(rows, 'tradeable', '').map(row => row.id)).toEqual(['exact']);
+    expect(filterItemRows(rows, 'unlistable', '').map(row => row.id)).toEqual(['trade-only']);
     expect(rows.find(row => row.id === 'trade-only')?.num).toBe('11');
     expect(sortItemRows(rows, 'num', 'descending', 'en').map(row => row.num)).toEqual(['11', '10', '1']);
     expect(sortItemRows(rows, 'trade', 'descending', 'en').at(-1)?.id).toBe('EXACT');
@@ -147,11 +152,36 @@ describe('Items Datamine Feature', () => {
       });
     });
 
-    it('maps legacy trade filters to the full item list', () => {
-      expect(resolveItemsFilter('unlistable')).toBe('all');
-      expect(resolveItemsFilter('tradeable')).toBe('all');
-      expect(resolveItemsFilter('renamed')).toBe('renamed');
-      expect(resolveItemsFilter(undefined)).toBe('all');
+    it('defaults to all items while retaining explicit MMO trade filters', () => {
+      expect(resolveItemsFilter('mmo', 'unlistable')).toBe('unlistable');
+      expect(resolveItemsFilter('mmo', 'tradeable')).toBe('tradeable');
+      expect(resolveItemsFilter('mmo', 'renamed')).toBe('renamed');
+      expect(resolveItemsFilter('mmo')).toBe('all');
+      expect(resolveItemsFilter('gacha', 'tradeable')).toBe('all');
+      expect(resolveItemsFilter('gacha', 'unlistable')).toBe('all');
+    });
+
+    it('keeps old trade shard markers until catalogs are regenerated, with explicit new flags taking precedence', () => {
+      const rows = normalizeItemRows({
+        '1': {id: 'old-fragment', trade: {shard: true}},
+        '2': {id: 'new-fragment', shard: true},
+        '3': {id: 'reclassified', shard: false, trade: {shard: true}},
+        '4': {id: 'ordinary'},
+      });
+      expect(rows.filter(row => row.shard).map(row => row.id)).toEqual(['old-fragment', 'new-fragment']);
+    });
+
+    it('shows listing restrictions as visible localized text rather than a hover-only price range', () => {
+      const trade = {...buildRow('fixture', {
+        TradeBasePrice: {Amount: 10}, PutAwardRange: {X: 0.5, Y: 2}, bCanList: false,
+      }, {name: 'Fixture', icon: '', quality: ''}), currency: {code: 'fixture', name: 'Fixture'}};
+      for (const [locale, text] of [['en', 'Cannot be listed'], ['ru', 'Нельзя выставить']] as const) {
+        const html = renderToStaticMarkup(createElement(ItemsTradeCells, {
+          trade, locale, format: new Intl.NumberFormat('en'), percentFormat: new Intl.NumberFormat('en', {style: 'percent'}),
+        }));
+        expect(html).toContain(`>${text}</span>`);
+        expect(html).not.toContain('5–20');
+      }
     });
 
     it('filters by search query across ID, name, and original', () => {

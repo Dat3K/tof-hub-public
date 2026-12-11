@@ -27,9 +27,6 @@ export function ItemsTradeCells({trade, locale, format, percentFormat}: {
   const source = trade.bandSource === 'server'
     ? [translateUiText('Observed on the Overseas server', locale), trade.observedAt].filter(Boolean).join(' · ')
     : undefined;
-  // The client table carries the band even for entries players cannot list; show the numbers
-  // and keep the restriction in the hover hint instead of replacing them with a marker.
-  const title = [source, trade.canList ? undefined : unavailable].filter(Boolean).join(' · ') || undefined;
 
   return (
     <>
@@ -39,12 +36,14 @@ export function ItemsTradeCells({trade, locale, format, percentFormat}: {
           {format.format(trade.basePrice)} {currency}
         </span>
       </td>
-      <td className={styles.tradeRange} title={title}>
-        <span className={styles.tradeMobileLabel}>{translateUiText('Listing band', locale)}</span>
-        <span className={styles.tradeAmount}>{format.format(trade.minPrice)}–{format.format(trade.maxPrice)} {currency}</span>
-        <span className={styles.tradeRatios}>
-          {percentFormat.format(trade.minRatio - 1)} / {percentFormat.format(trade.maxRatio - 1)}
-        </span>
+      <td className={styles.tradeRange} title={source}>
+        {trade.canList ? <>
+          <span className={styles.tradeMobileLabel}>{translateUiText('Listing band', locale)}</span>
+          <span className={styles.tradeAmount}>{format.format(trade.minPrice)}–{format.format(trade.maxPrice)} {currency}</span>
+          <span className={styles.tradeRatios}>
+            {percentFormat.format(trade.minRatio - 1)} / {percentFormat.format(trade.maxRatio - 1)}
+          </span>
+        </> : <span className={styles.tradeUnavailable}>{unavailable}</span>}
       </td>
     </>
   );

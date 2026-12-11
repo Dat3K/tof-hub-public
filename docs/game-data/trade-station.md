@@ -6,6 +6,11 @@ the category tree and rules describe the station. It uses client reference data
 and dated observations from the Overseas station. The extraction and rules
 build on [Dat3K's contribution](https://github.com/smilekritik/tof-hub-public/pull/5).
 
+The full MMO list is the default. Explicit `filter=tradeable` and
+`filter=unlistable` links and chips retain their listing restrictions; rows with
+unknown availability belong to neither filtered subset. Non-listable rows show
+visible localized restriction text instead of a listing band.
+
 ## Extraction and publication
 
 `build-trade-station.ts` runs in the processor graph after the item mappings and
@@ -68,6 +73,11 @@ copies that flag onto station-only rows the item sources do not list. A Trade
 Station row keeps a `shardOfId` parent link only when the exact parent is also
 sold. Where the item type is absent, that parent link falls back to the
 documented `frag_` or `mmo_frag_` ID pattern.
+
+Older published catalogs can still supply `trade.shard` until regenerated;
+an explicit item-level `shard` takes precedence. Publish the fresh catalogs and
+`Hotta/Content/Resources/UI/bag/FragmentImage` media together. Export rules retain
+the texture and the media pass follows its reference in the Items source.
 
 ## Prices and rules
 

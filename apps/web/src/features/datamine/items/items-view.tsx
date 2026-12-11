@@ -136,7 +136,7 @@ export function ItemsView({ initialData, tradeRules, initialLocale, initialMode,
   // link fetches the selected dataset immediately instead of loading gacha
   // and refetching after mount.
   const [mode, setMode] = useState<ItemsMode>(initialMode ?? 'gacha');
-  const [filter, setFilter] = useState<ItemsFilter>(resolveItemsFilter(initialFilter));
+  const [filter, setFilter] = useState<ItemsFilter>(resolveItemsFilter(initialMode ?? 'gacha', initialFilter));
   const [search, setSearch] = useState(initialSearch ?? '');
   const [tradeFilter, setTradeFilter] = useState(() => initialTradeFilter ?? resolveItemsTradeFilter('gacha'));
   const [sortState, setSortState] = useState<{ column: ItemsSortColumn; direction: ItemsSortDirection }>({
@@ -269,7 +269,7 @@ export function ItemsView({ initialData, tradeRules, initialLocale, initialMode,
       const params = new URLSearchParams(window.location.search);
       const nextMode = params.get('mode') === 'mmo' ? 'mmo' : 'gacha';
       setMode(nextMode);
-      setFilter(resolveItemsFilter(params.get('filter')));
+      setFilter(resolveItemsFilter(nextMode, params.get('filter')));
       const category = resolveItemsTradeFilter(nextMode, params.get('section'), params.get('type'));
       setTradeFilter(previous => previous.section === category.section && previous.type === category.type ? previous : category);
 
@@ -483,6 +483,16 @@ export function ItemsView({ initialData, tradeRules, initialLocale, initialMode,
                 <FilterChip value="renamed" active={filter === 'renamed'} onClick={() => setFilter('renamed')}>{copy.renamed}</FilterChip>
               ) : null}
             </FilterGroup>
+            {mode === 'mmo' ? (
+              <FilterGroup label={translateUiText('Trade Station', currentLocale)} ariaLabel={translateUiText('Trade Station', currentLocale)} layout="flow">
+                <FilterChip value="tradeable" active={filter === 'tradeable'} onClick={() => setFilter('tradeable')}>
+                  {translateUiText('Can be listed', currentLocale)}
+                </FilterChip>
+                <FilterChip value="unlistable" active={filter === 'unlistable'} onClick={() => setFilter('unlistable')}>
+                  {translateUiText('Cannot be listed', currentLocale)}
+                </FilterChip>
+              </FilterGroup>
+            ) : null}
             {mode === 'mmo' && (categories.length > 0 || tradeRulesReference) ? (
               <div className={categories.length > 0 ? styles.tradeCategories : `${styles.tradeCategories} ${styles.tradeCategoriesSolo}`}>
                 {categories.length > 0 ? (
